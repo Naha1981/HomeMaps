@@ -39,7 +39,7 @@ export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms }) => {
   const pinPos = useRef(getPublicCoordinates(listing));
   const [ready, setReady] = useState(false);
   const [snap, setSnap] = useState<string>('Locating the building footprint…');
-  const [imagery, setImagery] = useState(false);
+  const [imagery, setImagery] = useState(true);
   const [full, setFull] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -110,9 +110,11 @@ export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms }) => {
     mapRef.current = map;
     map.on('load', async () => {
       map.addSource('footprint', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addSource('imagery', { type: 'raster', tiles: IMAGERY_TILES, tileSize: 256, maxzoom: 9, attribution: 'Imagery: Sentinel-2 cloudless by EOX (CC BY 4.0)' });
+      map.addSource('imagery', { type: 'raster', tiles: IMAGERY_TILES, tileSize: 256, maxzoom: 14, attribution: 'Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), contains modified Copernicus Sentinel data' });
       const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
       map.addLayer({ id: 'imagery', type: 'raster', source: 'imagery', layout: { visibility: 'none' } }, map.getStyle().layers[1]?.id);
+      map.setPaintProperty('imagery', 'raster-resampling', 'linear');
+      map.setPaintProperty('imagery', 'raster-saturation', 0.15);
       map.addLayer({ id: 'footprint-3d', type: 'fill-extrusion', source: 'footprint', paint: { 'fill-extrusion-color': '#C8AE82', 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95 } }, firstSymbol);
       map.addLayer({ id: 'footprint-line', type: 'line', source: 'footprint', paint: { 'line-color': '#355241', 'line-width': 3 } }, firstSymbol);
       const el = document.createElement('div');
@@ -132,6 +134,26 @@ export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms }) => {
     const m = mapRef.current;
     if (!ready || !m) return;
     m.setLayoutProperty('imagery', 'visibility', imagery ? 'visible' : 'none');
+    // Satellite mode: hide flat landuse fills so natural colour shows, make roads and buildings readable over imagery.
+    for (const l of m.getStyle().layers as any[]) {
+      const id: string = l.id;
+      const sl: string = l['source-layer'] || '';
+      try {
+        if (l.type === 'background') m.setPaintProperty(id, 'background-color', imagery ? '#2f3a2c' : '#f8f4f0');
+        else if (l.type === 'fill' && /^(landuse|landcover|park|aeroway)/.test(sl)) m.setLayoutProperty(id, 'visibility', imagery ? 'none' : 'visible');
+        else if (l.type === 'fill' && sl === 'building') m.setLayoutProperty(id, 'visibility', imagery ? 'none' : 'visible');
+        else if (l.type === 'line' && /^(transportation)$/.test(sl) && /casing/.test(id)) m.setPaintProperty(id, 'line-color', imagery ? 'rgba(20,20,20,0.55)' : '#cfcdca');
+        else if (l.type === 'line' && sl === 'transportation' && /^(road_|bridge_)/.test(id) && !/casing|rail|path|pier/.test(id)) m.setPaintProperty(id, 'line-color', imagery ? '#f4efe3' : '#ffffff');
+        else if (l.type === 'fill-extrusion' && id === 'building-3d') {
+          m.setPaintProperty(id, 'fill-extrusion-color', imagery ? '#ece6d8' : '#ddd8cd');
+          m.setPaintProperty(id, 'fill-extrusion-opacity', imagery ? 0.92 : 0.8);
+        } else if (l.type === 'symbol' && /(name|label|ref|shield)/.test(id)) {
+          m.setPaintProperty(id, 'text-halo-color', imagery ? 'rgba(10,14,12,0.9)' : '#ffffff');
+          m.setPaintProperty(id, 'text-color', imagery ? '#ffffff' : '#333333');
+          m.setPaintProperty(id, 'text-halo-width', imagery ? 1.6 : 1);
+        }
+      } catch { /* layer lacks this property */ }
+    }
   }, [imagery, ready]);
 
   useEffect(() => { mapRef.current?.resize(); }, [full]);
@@ -298,12 +320,12 @@ export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms }) => {
         <button type="button" aria-label="Rotate" className={ctl} onClick={() => { stopSpin(); mapRef.current?.easeTo({ bearing: mapRef.current.getBearing() + 45, duration: 700 }); track('rotate_right'); }}><ArrowLeftRight className="w-5 h-5" /></button>
         <button type="button" aria-label="Fly a circle around the property" className={ctl} onClick={() => { orbitAround(); track('rotate_right'); track('command_used', { outcome: 'ok', action: 'orbit360' }); }}><Orbit className="w-5 h-5" /></button>
         <button type="button" aria-label="Reset view" className={ctl} onClick={() => { home(true); track('reset_view'); }}><RotateCcw className="w-5 h-5" /></button>
-        <button type="button" aria-label="Toggle satellite context" aria-pressed={imagery} className={ctl} onClick={() => setImagery((v) => !v)}><Layers className="w-5 h-5" /></button>
+        <button type="button" aria-label="Toggle satellite or street style" aria-pressed={imagery} className={ctl} onClick={() => setImagery((v) => !v)}><Layers className="w-5 h-5" /></button>
         <button type="button" aria-label="Full screen" className={ctl} onClick={() => { setFull((v) => !v); if (!full) track('full_screen_enter'); }}>{full ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}</button>
       </div>
 
       <div className="absolute top-2 left-2 right-16 z-10 pointer-events-none">
-        <span className="inline-block text-[11px] leading-snug px-2 py-1 rounded-lg bg-[#0f1a14]/85 text-[#C8AE82] border border-[#355241]">TEST PIN · {snap}</span>
+        <span className="inline-block text-[11px] leading-snug px-2 py-1 rounded-lg bg-[#0f1a14]/90 text-[#EFE9DB] border border-[#355241]"><b className="text-[#C8AE82]">FREE MAP (OpenStreetMap + Sentinel-2), not Google.</b> Google photoreal 3D turns on when a Maps key is added. TEST PIN: {snap}</span>
       </div>
 
       <div className="absolute left-0 right-0 bottom-0 z-10 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[#0b0f0d] via-[#0b0f0dcc] to-transparent">
