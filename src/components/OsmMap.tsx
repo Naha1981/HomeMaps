@@ -29,9 +29,17 @@ interface Props {
   listing: PropertyListing;
   testPin?: boolean;
   onOpenRooms: () => void;
+  onMapReady?: (map: maplibregl.Map | null) => void;
+  showCommandUI?: boolean;
 }
 
-export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms, testPin = true }) => {
+export const OsmMap: React.FC<Props> = ({
+  listing,
+  onOpenRooms,
+  onMapReady,
+  showCommandUI = true,
+  testPin = true,
+}) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -126,9 +134,14 @@ export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms, testPin = true }
       pinRef.current.setLngLat([pinPos.current.lng, pinPos.current.lat]);
       home(false);
       setReady(true);
+      onMapReady?.(map);
       track('map_ready');
     });
-    return () => { map.remove(); mapRef.current = null; };
+    return () => {
+      onMapReady?.(null);
+      map.remove();
+      mapRef.current = null;
+    };
   }, [listing.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -329,6 +342,7 @@ export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms, testPin = true }
         <span className="inline-block text-[11px] leading-snug px-2 py-1 rounded-lg bg-[#0f1a14]/90 text-[#EFE9DB] border border-[#355241]"><b className="text-[#C8AE82]">FREE MAP (OpenStreetMap + Sentinel-2), not Google.</b> Google photoreal 3D turns on when a Maps key is added. {testPin ? 'TEST PIN: ' : 'PIN: '}{snap}</span>
       </div>
 
+      {showCommandUI && (
       <div className="absolute left-0 right-0 bottom-0 z-10 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[#0b0f0d] via-[#0b0f0dcc] to-transparent">
         {fb && (
           <p role="status" className={`mb-2 text-[13px] leading-snug px-3 py-2 rounded-xl border ${fb.err ? 'bg-[#2a1a14] border-[#7a3e1d] text-[#f0c9b0]' : 'bg-[#0f1a14] border-[#355241] text-[#EFE9DB]'}`}>{fb.text}</p>
@@ -355,6 +369,7 @@ export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms, testPin = true }
           <button type="submit" disabled={busy} aria-label="Send command" className="w-12 h-12 rounded-xl bg-[#355241] text-[#EFE9DB] flex items-center justify-center disabled:opacity-50"><Send className="w-5 h-5" /></button>
         </form>
       </div>
+      )}
       {!ready && <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0b0f0d] text-[#C8AE82] text-sm">Loading map…</div>}
     </div>
   );
