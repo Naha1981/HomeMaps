@@ -96,7 +96,12 @@ export function CommandMap({ getMap, pins, maxPrice, setMaxPrice, onSelect }: Pr
   };
 
   const run = async (t: string) => {
-    t = t.trim(); if (!t || busy) return; setBusy(true); setVia('');
+    t = t.trim(); if (!t || busy) return;
+    if (!getMap()) {
+      panel('Map is still loading', ['The property map is not ready yet. Try the command again once the map has finished loading.']);
+      return;
+    }
+    setBusy(true); setVia('');
     try {
       const a = await api('/public/mapcmd', 'POST', { text: t });
       if (!a.ok) { panel('Try one of these', [a.message]); setVia(a.via); return; }
@@ -138,7 +143,7 @@ export function CommandMap({ getMap, pins, maxPrice, setMaxPrice, onSelect }: Pr
         {CHIPS.map((c) => <button key={c} type="button" data-testid="cmd-chip" onClick={() => { setText(c); run(c); }} className="shrink-0 rounded-full bg-white shadow-[0_1px_6px_rgba(0,0,0,0.1)] text-[#1D1D1F] text-[12.5px] font-medium px-3.5 py-2">{c}</button>)}
       </div>
       {busy && <p className="px-1 text-[12.5px] text-[#6E6E73]">Working on it...</p>}
-      {via && <p className="px-1 text-[10.5px] text-[#86868B]" data-testid="cmd-via">{via === 'ai' ? 'Command read by a free AI model (Cloudflare Workers AI). It can only pick from 6 fixed map actions.' : 'Command read by the built-in rule parser (the AI model was unavailable or unsure).'}</p>}
+      {via && <p className="px-1 text-[10.5px] text-[#86868B]" data-testid="cmd-via">{via === 'ai' ? 'Command interpreted by Cloudflare Workers AI. It can only choose from the approved property-map actions.' : 'Command read by the built-in rule parser (the AI model was unavailable or unsure).'}</p>}
       <div data-testid="cmd-panel" className="a2ui-host"><A2Host ref={host} surfaceId={S} onAction={onAction} /></div>
     </div>
   );
