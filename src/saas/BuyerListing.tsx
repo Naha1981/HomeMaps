@@ -1,0 +1,123 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MessageCircle, X } from 'lucide-react';
+import { SAMPLE_LISTINGS, buildWhatsAppUrl, PropertyListing } from '../listingData';
+import { OsmMap } from '../components/OsmMap';
+import { buildAgentSummary, computeIntent } from '../intentScore';
+import { getEvents, getSessionId, setEventSink, track, TrackedEvent } from '../analytics';
+import { api } from './api';
+
+interface Pub { title: string; suburb: string; city: string; price: string; beds: number; baths: number; size: number; lat: number | null; lng: number | null; description: string; whatsapp: string; slug: string }
+interface Ph { id: string; name: string; position: number }
+
+function PhotoTour({ photos, onClose }: { photos: Ph[]; onClose: () => void }) {
+  const [i, setI] = useState(0);
+  const start = useRef(Date.now());
+  useEffect(() => { track('rooms_open'); return () => { track('rooms_close'); }; }, []);
+  useEffect(() => {
+    const t = setTimeout(() => setI((x) => (x + 1) % photos.length), 3500);
+    return () => clearTimeout(t);
+  }, [i, photos.length]);
+  useEffect(() => { start.current = Date.now(); return () => { track('room_view', { room: `room-${i + 1}`, dwellSeconds: Math.round((Date.now() - start.current) / 1000) }); }; }, [i]);
+  const p = photos[i];
+  return (
+    <div className="fixed inset-0 z-[80] bg-[#0b0f0d] flex flex-col" role="dialog" aria-label="Photo tour">
+      <div className="h-12 shrink-0 flex items-center justify-between px-2 bg-[#0f1a14] border-b border-[#355241] text-[#EFE9DB]">
+        <span className="px-2 text-sm font-medium">Cinematic photo tour</span>
+        <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5" /></button>
+      </div>
+      <div className="relative flex-1 overflow-hidden">
+        <img key={p.id} src={`/api/public/photo?id=${p.id}`} alt={p.name} className="absolute inset-0 w-full h-full object-cover" style={{ animation: `pvzoom 4.2s ease-out forwards` }} />
+        <style>{`@keyframes pvzoom{from{transform:scale(1.02)}to{transform:scale(1.14)}}`}</style>
+        <div className="absolute left-0 right-0 bottom-0 p-4 bg-gradient-to-t from-black/80 to-transparent text-[#EFE9DB]">
+          <div className="text-xl font-semibold">{p.name || `Room ${i + 1}`}</div>
+          <div className="text-[11px] text-[#C8AE82]">Animated photo tour. This is a simulated camera move, not a 3D model.</div>
+          <div className="flex gap-1.5 mt-3">{photos.map((_, k) => <button key={k} type="button" aria-label={`Room ${k + 1}`} onClick={() => setI(k)} className={`h-2 flex-1 rounded ${k === i ? 'bg-[#C8AE82]' : 'bg-white/30'}`} />)}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function BuyerListing({ slug }: { slug: string }) {
+  const [data, setData] = useState<{ listing: Pub; photos: Ph[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [tour, setTour] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [leadConsent, setLeadConsent] = useState(false); const [sent, setSent] = useState<string | null>(null);
+  const queue = useRef<TrackedEvent[]>([]);
+
+  useEffect(() => {
+    api(`/public/listing?slug=${encodeURIComponent(slug)}`).then(setData).catch(() => setErr('This listing is not available.'));
+  }, [slug]);
+
+  useEffect(() => {
+    setEventSink((r) => { queue.current.push(r); });
+    const flush = () => {
+      if (!queue.current.length) return;
+      const events = queue.current.splice(0, 40);
+      api('/public/event', 'POST', { slug, sid: getSessionId(), events }).catch(() => {});
+    };
+    const t = setInterval(flush, 3000);
+    const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
+    document.addEventListener('visibilitychange', onHide);
+    track('listing_page_view');
+    return () => { clearInterval(t); setEventSink(null); document.removeEventListener('visibilitychange', onHide); };
+  }, [slug]);
+
+  const listing: PropertyListing | null = useMemo(() => {
+    if (!data || data.listing.lat == null || data.listing.lng == null) return null;
+    const l = data.listing; const base = SAMPLE_LISTINGS[0];
+    const c = { lat: l.lat as number, lng: l.lng as number };
+    return { ...base, id: slug, reference: slug.slice(-8).toUpperCase(), isDemo: false, title: l.title, suburb: l.suburb, city: l.city, priceDisplay: l.price, features: { bedrooms: l.beds, bathrooms: l.baths, floorSizeSqm: l.size }, publicLocationPrecision: 'exact', coordinates: { exact: c, approximateCentre: c, approximateRadiusMetres: 300 }, agent: { displayName: 'Agent', whatsappNumber: l.whatsapp || '' } } as PropertyListing;
+  }, [data, slug]);
+
+  if (err) return <div className="min-h-screen flex items-center justify-center bg-[#F5F2EB] text-[#1C221F] p-6 text-center">{err}</div>;
+  if (!data) return <div className="min-h-screen flex items-center justify-center bg-[#F5F2EB] text-[#1C221F]">Loading…</div>;
+  const l = data.listing;
+  const withSummary = (url: string) => (consent && listing ? `${url}${encodeURIComponent('\n\n' + buildAgentSummary(computeIntent(getEvents()), listing.reference))}` : url);
+  const hasWa = !!listing && !!l.whatsapp;
+
+  const sendLead = async () => {
+    try {
+      await api('/public/lead', 'POST', { slug, sid: getSessionId(), name, phone, consent: true, summary: listing ? buildAgentSummary(computeIntent(getEvents()), listing.reference) : '' });
+      setSent('Thanks. The agent can now contact you about this property.');
+    } catch (e: any) { setSent(e.message); }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F5F2EB] text-[#1C221F] font-sans antialiased">
+      <main className="max-w-2xl mx-auto px-3 py-3 sm:px-6 flex flex-col gap-3">
+        <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5">
+          <h1 className="text-lg font-semibold">{l.title}</h1>
+          <p className="text-sm text-[#4B544F]">{[l.suburb, l.city].filter(Boolean).join(' · ')}</p>
+          <div className="mt-2 flex items-baseline justify-between"><span className="text-lg font-bold text-[#163A2E]">{l.price}</span><span className="text-xs text-[#4B544F]">{[l.beds ? `${l.beds} bed` : '', l.baths ? `${l.baths} bath` : '', l.size ? `${l.size} m²` : ''].filter(Boolean).join(' · ')}</span></div>
+        </section>
+        <section aria-label="Property location map" className="relative w-full h-[calc(100dvh-9rem)] min-h-[440px] max-h-[820px] rounded-2xl overflow-hidden border border-[#DED7C9] bg-[#EAE5DA]">
+          {listing ? <OsmMap listing={listing} testPin={false} onOpenRooms={() => data.photos.length ? setTour(true) : alert('The agent has not added room photos yet.')} /> : <div className="p-6 text-sm">The agent has not set the map location yet.</div>}
+        </section>
+        {l.description && <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5 text-sm leading-relaxed whitespace-pre-line">{l.description}</section>}
+        {hasWa && (
+          <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5">
+            <label className="flex items-start gap-2 mb-2.5 text-[12px] leading-snug text-[#3E4641] cursor-pointer">
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[#163A2E]" data-testid="consent" />
+              <span>Share what I looked at (map commands, rooms viewed, time spent) with the agent in my WhatsApp message. Off by default.</span>
+            </label>
+            <a href={withSummary(buildWhatsAppUrl(listing!, 'ask'))} target="_blank" rel="noopener noreferrer" onClick={() => track('whatsapp_cta_click', { button: 'ask' })} className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#163A2E] text-white font-semibold text-sm flex items-center justify-center gap-2"><MessageCircle className="w-4 h-4 text-[#DFC58A]" />Ask about this property on WhatsApp</a>
+            <a href={withSummary(buildWhatsAppUrl(listing!, 'viewing'))} target="_blank" rel="noopener noreferrer" onClick={() => track('viewing_cta_click')} className="mt-2 w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#C9C1B2] font-medium text-sm flex items-center justify-center">Request a viewing</a>
+          </section>
+        )}
+        <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5" data-testid="lead-form">
+          <h2 className="text-sm font-semibold mb-2">Want the agent to contact you?</h2>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" className="w-full h-11 px-3 mb-2 rounded-lg border border-[#C9C1B2] bg-white text-[16px]" />
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Your phone number" aria-label="Your phone number" inputMode="tel" className="w-full h-11 px-3 mb-2 rounded-lg border border-[#C9C1B2] bg-white text-[16px]" />
+          <label className="flex items-start gap-2 text-[12px] leading-snug text-[#3E4641]"><input type="checkbox" checked={leadConsent} onChange={(e) => setLeadConsent(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[#163A2E]" data-testid="lead-consent" /><span>I agree the agent may contact me about this property, and see what I looked at on this page. I can ask them to delete my details.</span></label>
+          <button type="button" disabled={!leadConsent || (!name && !phone)} onClick={sendLead} className="mt-2.5 w-full min-h-[44px] rounded-xl bg-[#163A2E] text-white font-semibold text-sm disabled:opacity-40">Send my details</button>
+          {sent && <p role="status" className="mt-2 text-xs">{sent}</p>}
+        </section>
+        <p className="text-[11px] text-center text-[#6B746E] pb-4">Powered by NahaLabs Property Vision</p>
+      </main>
+      {tour && <PhotoTour photos={data.photos} onClose={() => setTour(false)} />}
+    </div>
+  );
+}
+export default BuyerListing;

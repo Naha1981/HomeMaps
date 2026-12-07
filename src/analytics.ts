@@ -121,6 +121,10 @@ function sanitizeProps(props?: EventProps): EventProps {
   return clean;
 }
 
+let sink: ((r: TrackedEvent) => void) | null = null;
+export function setEventSink(fn: ((r: TrackedEvent) => void) | null): void { sink = fn; }
+export function getSessionId(): string { return getOrCreateSessionId(); }
+
 export function track(event: HomeAiEvent, props?: EventProps): void {
   const sid = getOrCreateSessionId();
   const cleanProps = sanitizeProps(props);
@@ -133,6 +137,7 @@ export function track(event: HomeAiEvent, props?: EventProps): void {
 
   events.push(record);
   persistSession(record);
+  if (sink) { try { sink(record); } catch { /* ignore */ } }
   console.log('[HomeAI event]', record);
   notifyListeners();
 }

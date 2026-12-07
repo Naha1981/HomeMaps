@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, pw_hash TEXT NOT NULL, salt TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS listings (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, suburb TEXT, city TEXT, price TEXT, beds INTEGER, baths INTEGER, size INTEGER, lat REAL, lng REAL, description TEXT, whatsapp TEXT, published INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_listings_user ON listings(user_id);
+CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, listing_id TEXT NOT NULL, user_id TEXT NOT NULL, name TEXT, position INTEGER NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_photos_listing ON photos(listing_id);
+CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id TEXT NOT NULL, sid TEXT NOT NULL, ts INTEGER NOT NULL, event TEXT NOT NULL, props TEXT);
+CREATE INDEX IF NOT EXISTS idx_events_listing ON events(listing_id, sid);
+CREATE TABLE IF NOT EXISTS leads (id TEXT PRIMARY KEY, listing_id TEXT NOT NULL, sid TEXT NOT NULL, name TEXT, phone TEXT, consent_ts INTEGER NOT NULL, summary TEXT);
+CREATE INDEX IF NOT EXISTS idx_leads_listing ON leads(listing_id);

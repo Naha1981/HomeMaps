@@ -1,7 +1,8 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
-import AgentDashboard from './components/AgentDashboard';
+import AgentApp from './saas/AgentApp';
+import BuyerListing from './saas/BuyerListing';
 import './index.css';
 
 // Early global listener and console tap for Google Maps Platform quota / auth limits
@@ -19,6 +20,6 @@ console.error = (...args: unknown[]) => {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {new URLSearchParams(window.location.search).get('view') === 'agent' ? <AgentDashboard /> : <App />}
+    {(() => { const q = new URLSearchParams(window.location.search); if (q.get('l')) return <BuyerListing slug={q.get('l')!} />; if (q.get('view') === 'agent') return <AgentApp />; return <App />; })()}
   </StrictMode>,
 );

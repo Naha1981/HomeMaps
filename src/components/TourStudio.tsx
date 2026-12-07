@@ -10,8 +10,8 @@ const FADE = 0.7;
 
 // Cinematic tour: animated pan/zoom over ordinary photos (Ken Burns). It is a simulated camera move,
 // NOT a 3D reconstruction. Everything runs in the browser; photos never leave the device.
-export const TourStudio: React.FC<{ title: string; onClose: () => void }> = ({ title, onClose }) => {
-  const [rooms, setRooms] = useState<Room[]>([]);
+export const TourStudio: React.FC<{ title: string; onClose: () => void; initialRooms?: { url: string; name: string }[] }> = ({ title, onClose, initialRooms }) => {
+  const [rooms, setRooms] = useState<Room[]>(() => (initialRooms || []).map((r, i) => ({ id: 1000 + i, url: r.url, name: r.name })));
   const [mode, setMode] = useState<Mode>('cinematic');
   const [progress, setProgress] = useState<number | null>(null);
   const [video, setVideo] = useState<{ url: string; type: string; bytes: number } | null>(null);

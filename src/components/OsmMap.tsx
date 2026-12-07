@@ -27,10 +27,11 @@ const POI_CLASSES: Array<{ re: RegExp; label: string; classes: string[] }> = [
 
 interface Props {
   listing: PropertyListing;
+  testPin?: boolean;
   onOpenRooms: () => void;
 }
 
-export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms }) => {
+export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms, testPin = true }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -325,7 +326,7 @@ export const OsmMap: React.FC<Props> = ({ listing, onOpenRooms }) => {
       </div>
 
       <div className="absolute top-2 left-2 right-16 z-10 pointer-events-none">
-        <span className="inline-block text-[11px] leading-snug px-2 py-1 rounded-lg bg-[#0f1a14]/90 text-[#EFE9DB] border border-[#355241]"><b className="text-[#C8AE82]">FREE MAP (OpenStreetMap + Sentinel-2), not Google.</b> Google photoreal 3D turns on when a Maps key is added. TEST PIN: {snap}</span>
+        <span className="inline-block text-[11px] leading-snug px-2 py-1 rounded-lg bg-[#0f1a14]/90 text-[#EFE9DB] border border-[#355241]"><b className="text-[#C8AE82]">FREE MAP (OpenStreetMap + Sentinel-2), not Google.</b> Google photoreal 3D turns on when a Maps key is added. {testPin ? 'TEST PIN: ' : 'PIN: '}{snap}</span>
       </div>
 
       <div className="absolute left-0 right-0 bottom-0 z-10 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[#0b0f0d] via-[#0b0f0dcc] to-transparent">
