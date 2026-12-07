@@ -4,6 +4,8 @@ import App from './App.tsx';
 import AgentApp from './saas/AgentApp';
 import BuyerListing from './saas/BuyerListing';
 import './index.css';
+import './saas/saas-theme.css';
+import { ThemeProvider } from './saas/ThemeProvider';
 
 // Early global listener and console tap for Google Maps Platform quota / auth limits
 (window as any).gm_authFailure = () => {
@@ -20,6 +22,8 @@ console.error = (...args: unknown[]) => {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {(() => { const q = new URLSearchParams(window.location.search); if (q.get('l')) return <BuyerListing slug={q.get('l')!} />; if (q.get('view') === 'agent') return <AgentApp />; return <App />; })()}
+    <ThemeProvider>
+      {(() => { const q = new URLSearchParams(window.location.search); if (q.get('l')) return <BuyerListing slug={q.get('l')!} />; if (q.get('view') === 'agent') return <AgentApp />; return <App />; })()}
+    </ThemeProvider>
   </StrictMode>,
 );
