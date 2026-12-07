@@ -1,5 +1,6 @@
 import * as b from '../src/saas/bots';
-import { applyMsg, comps, T, Col, data, begin, A2Msg } from '../src/saas/a2ui';
+import { comps, T, Col, data, begin, A2Msg } from '../src/saas/a2ui';
+import { A2uiMessageProcessor } from '@a2ui/web_core/data/model-processor';
 let fail=0; const ok=(n:string,c:boolean,x?:any)=>{ if(!c)fail++; console.log(c?'PASS':'FAIL',n,c?'':JSON.stringify(x)); };
 ok('price R 1 950 000', b.parsePrice('R 1 950 000')===1950000);
 ok('price R1,950,000', b.parsePrice('R1,950,000')===1950000);
@@ -28,6 +29,7 @@ let L=b.readSaved(st); ok('shortlist empty',L.length===0);
 L=b.toggleSaved(L,{slug:'a',title:'A',price:'R1',suburb:'',city:'',beds:1,baths:1,size:1}); b.writeSaved(L,st); ok('shortlist persist', b.readSaved(st).length===1);
 L=b.toggleSaved(b.readSaved(st),{slug:'a',title:'A',price:'R1',suburb:'',city:'',beds:1,baths:1,size:1}); ok('shortlist toggle off', L.length===0);
 mem.set('pv_shortlist_v1','{bad'); ok('shortlist corrupt ok', b.readSaved(st).length===0);
-let s:any={components:{},data:{},root:null}; for(const x of [comps('s',[Col('root',['t']),T('t','<img src=x onerror=alert(1)>'),{id:'ev',component:{Script:{src:'x'}}}]),data('s',{k:'v',n:3,b:true}),begin('s','root')] as A2Msg[]) s=applyMsg(s,x);
-ok('a2ui state', s.root==='root'&&s.data.k==='v'&&s.data.n===3&&s.data.b===true&&!!s.components.t&&!!s.components.ev);
+const pr:any=new A2uiMessageProcessor(); pr.processMessages([comps('s',[Col('root',['t']),T('t','<img src=x onerror=alert(1)>')]),data('s',{k:'v',n:3}),begin('s','root')] as A2Msg[]);
+const sf=pr.getSurfaces().get('s'); const rt=sf?.componentTree;
+ok('a2ui real processor builds tree', !!rt&&rt.type==='Column'&&rt.properties.children[0].type==='Text', rt&&rt.type);
 process.exit(fail?1:0);

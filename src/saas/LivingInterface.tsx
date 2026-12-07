@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bus, Calculator, CalendarCheck, GraduationCap, Heart, MapPin, Search, ShieldCheck, ShoppingBag, Stethoscope, TrendingUp, TreePine, UserCheck, Utensils, X } from 'lucide-react';
 import { api } from './api';
-import { A2Surface, A2Msg, Btn, Check, Choice, Col, Field, T, begin, comps, data, useSurface, CardC } from './a2ui';
+import { A2Host, A2Handle, A2Msg, A2Component, Btn, Check, Choice, Col, Field, T, begin, comps, data, setp, CardC } from './a2ui';
 import { Comp, NearEl, NbRow, Saved, finance, fmtDist, matchProperties, parsePrice, qualify, rand, readSaved, summariseNearby, toggleSaved, valuation, writeSaved } from './bots';
 
 export interface Pub { title: string; suburb: string; city: string; price: string; beds: number; baths: number; size: number; lat: number | null; lng: number | null; description: string; whatsapp: string; slug: string }
@@ -149,7 +149,9 @@ const waUrl = (num: string, text: string) => `https://wa.me/${num.replace(/\D/g,
 export function LivingInterface({ l, slug, nb, sl, compsList, getEventsSummary }: { l: Pub; slug: string; nb: ReturnType<typeof useNeighbourhood>; sl: ReturnType<typeof useShortlist>; compsList: Comp[] | null; getEventsSummary: () => string }) {
   const [bot, setBot] = useState<BotId | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const { surface, apply, set, reset } = useSurface();
+  const host = useRef<A2Handle>(null);
+  const apply = (m: A2Msg[]) => host.current?.apply(m);
+  const reset = () => host.current?.reset();
   const price = useMemo(() => parsePrice(l.price), [l.price]);
   const S = bot || 'property';
 
@@ -166,17 +168,19 @@ export function LivingInterface({ l, slug, nb, sl, compsList, getEventsSummary }
 
   useEffect(() => { reset(); if (bot) { apply(initial(bot)); setTimeout(() => panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60); } }, [bot]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const say = (k: 'out' | 'out2', text: string) => apply([data(S, { [k]: text })]);
+  // A2UI validates every surfaceUpdate on its own, so a re-sent tree must carry all components it references.
+  const propBase = (): A2Component[] => ((initial('property')[0] as any).surfaceUpdate.components as A2Component[]).filter((c) => c.id !== 'root');
+  const say = (k: 'out' | 'out2', text: string) => apply([setp(S, k, text)]);
 
   const onAction = (name: string, c: Record<string, any>) => {
     if (name === 'find') {
       if (!compsList) return say('out', 'Loading this agent\'s listings, try again in a moment.');
       const r = matchProperties(l, compsList, ctxNum(c.maxPrice), ctxNum(c.minBeds));
-      if (!r.length) { apply([comps(S, [Col('root', ['i1', 'f1', 'f2', 'go', 'out', 'c1'])]), data(S, { out: 'No other published listing from this agent matches. Try a higher price or fewer bedrooms.' })]); return; }
+      if (!r.length) { apply([comps(S, [...propBase(), Col('root', ['i1', 'f1', 'f2', 'go', 'out', 'c1'])]), setp(S, 'out', 'No other published listing from this agent matches. Try a higher price or fewer bedrooms.')]); return; }
       const rows: any[] = []; const ids: string[] = [];
       r.forEach((x, i) => { const t = `r${i}t`; const b = `r${i}b`; const bl = `r${i}bl`; const sv = `r${i}s`; const svl = `r${i}sl`; const row = `r${i}`; const cd = `r${i}c`;
         rows.push(T(t, `${x.title}\n${[x.suburb, x.city].filter(Boolean).join(' · ')}\n${x.price} · ${[x.beds ? `${x.beds} bed` : '', x.baths ? `${x.baths} bath` : '', x.size ? `${x.size} m²` : ''].filter(Boolean).join(' · ')}`), T(bl, 'View'), Btn(b, bl, 'open', false, [{ key: 'slug', value: { literalString: x.slug } }]), T(svl, sl.has(x.slug) ? 'Saved' : 'Save'), Btn(sv, svl, 'saveOther', false, [{ key: 'slug', value: { literalString: x.slug } }]), Col(row, [t, b, sv]), CardC(cd, row)); ids.push(cd); });
-      apply([comps(S, [Col('root', ['i1', 'f1', 'f2', 'go', 'out', ...ids, 'c1']), ...rows]), data(S, { out: `${r.length} match${r.length > 1 ? 'es' : ''} from this agent:` })]); return;
+      apply([comps(S, [...propBase(), Col('root', ['i1', 'f1', 'f2', 'go', 'out', ...ids, 'c1']), ...rows]), setp(S, 'out', `${r.length} match${r.length > 1 ? 'es' : ''} from this agent:`)]); return;
     }
     if (name === 'open') { if (c.slug) window.location.href = `?l=${encodeURIComponent(c.slug)}`; return; }
     if (name === 'saveOther') { const x = compsList?.find((q) => q.slug === c.slug); if (x) { const cur = readSaved(); if (!cur.some((q) => q.slug === x.slug)) { const n = toggleSaved(cur, { slug: x.slug, title: x.title, price: x.price, suburb: x.suburb, city: x.city, beds: x.beds, baths: x.baths, size: x.size }); writeSaved(n); window.dispatchEvent(new Event('pv-shortlist')); } say('out', 'Saved to your shortlist (open "Shortlist" at the top to see it).'); } return; }
@@ -244,10 +248,10 @@ export function LivingInterface({ l, slug, nb, sl, compsList, getEventsSummary }
       {cur && (
         <div ref={panelRef} className="mt-3.5 rounded-2xl border border-black/[0.06] p-3.5" data-testid="bot-panel">
           <div className="flex items-center gap-2.5 mb-3"><span className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: cur.tint }}><cur.Icon className="w-4 h-4 text-white" /></span><div><p className="text-[15px] font-semibold leading-tight">{cur.name}</p><p className="text-[12px] text-[#6E6E73]">{cur.role}</p></div></div>
-          <A2Surface surface={surface} set={set} onAction={onAction} />
+          <A2Host ref={host} surfaceId={S} onAction={onAction} />
         </div>
       )}
-      <p className="mt-3 text-[10.5px] text-[#86868B]">Interface format: Google A2UI (open source, Apache-2.0).</p>
+      <p className="mt-3 text-[10.5px] text-[#86868B]">Rendered with Google A2UI: @a2ui/react and @a2ui/web_core (open source, Apache-2.0).</p>
     </section>
   );
 }
