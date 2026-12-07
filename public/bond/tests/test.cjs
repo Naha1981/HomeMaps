@@ -1,4 +1,4 @@
-const c = require('./calc.cjs'); let fail = 0;
+const c = require('../calc.js'); let fail = 0;
 const eq = (n, a, b, tol = 0.011) => { const ok = Math.abs(a - b) <= tol; if (!ok) fail++; console.log(ok ? 'PASS' : 'FAIL', n, a, b); };
 // Sheet values supplied by the user
 eq('R1,410,037.50 @9.82% 240m', c.r2(c.pmt(1410037.5, 9.82, 240)), 13439.44);
