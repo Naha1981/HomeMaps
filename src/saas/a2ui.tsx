@@ -57,7 +57,7 @@ const val = (s: Surface, v: Str | Num | undefined): string => {
 };
 const key = (p: string | undefined) => (p || '').replace(/^\//, '');
 
-const field = 'w-full h-11 px-3 rounded-lg border border-[#C9C1B2] bg-white text-[16px] text-[#1C221F]';
+const field = 'w-full h-12 px-3.5 rounded-xl bg-[#F5F5F7] text-[16px] text-[#1D1D1F] outline-none border border-transparent focus:border-[#355241] focus:bg-white focus:ring-4 focus:ring-[#355241]/10';
 
 function Node({ id, s, set, onAction, depth }: { id: string; s: Surface; set: (k: string, v: string | number | boolean) => void; onAction: ActionHandler; depth: number }) {
   const def = s.components[id];
@@ -69,22 +69,22 @@ function Node({ id, s, set, onAction, depth }: { id: string; s: Surface; set: (k
   switch (type) {
     case 'Column': return <div className="flex flex-col gap-2.5">{kids().map(render)}</div>;
     case 'Row': return <div className="flex flex-wrap items-center gap-2">{kids().map(render)}</div>;
-    case 'Card': return <div className="rounded-xl border border-[#E3DDD1] bg-[#FDFCF9] p-3">{typeof p.child === 'string' && render(p.child)}</div>;
-    case 'Divider': return <hr className="border-[#E3DDD1]" />;
+    case 'Card': return <div className="rounded-2xl bg-[#F5F5F7] p-3.5">{typeof p.child === 'string' && render(p.child)}</div>;
+    case 'Divider': return <hr className="border-black/[0.06]" />;
     case 'Text': {
       const t = val(s, p.text);
       const h = p.usageHint;
-      if (h === 'h3') return <h3 className="text-[15px] font-semibold text-[#163A2E]">{t}</h3>;
-      if (h === 'caption') return <p className="text-[11.5px] leading-snug text-[#5B645F]">{t}</p>;
-      if (h === 'big') return <p className="text-2xl font-bold text-[#163A2E]">{t}</p>;
-      return <p className="text-[13.5px] leading-snug text-[#1C221F] whitespace-pre-line">{t}</p>;
+      if (h === 'h3') return <h3 className="text-[16px] font-semibold text-[#1D1D1F]">{t}</h3>;
+      if (h === 'caption') return <p className="text-[11.5px] leading-snug text-[#86868B]">{t}</p>;
+      if (h === 'big') return <p className="text-2xl font-bold text-[#355241]">{t}</p>;
+      return <p className="text-[14px] leading-relaxed text-[#1D1D1F] whitespace-pre-line">{t}</p>;
     }
     case 'TextField': {
       const k = key(p.text?.path); const type2 = p.textFieldType === 'number' ? 'number' : p.textFieldType === 'date' ? 'date' : p.textFieldType === 'tel' ? 'tel' : 'text';
       const label = val(s, p.label);
       return (
-        <label className="block text-[12.5px] text-[#3E4641]">
-          <span className="block mb-1 font-medium">{label}</span>
+        <label className="block text-[12.5px] text-[#6E6E73]">
+          <span className="block mb-1.5 font-medium">{label}</span>
           <input data-a2={k} aria-label={label} type={type2} inputMode={type2 === 'number' ? 'decimal' : type2 === 'tel' ? 'tel' : undefined} className={field} value={val(s, p.text)} onChange={(e) => set(k, type2 === 'number' && e.target.value !== '' ? Number(e.target.value) : e.target.value)} />
         </label>
       );
@@ -94,21 +94,21 @@ function Node({ id, s, set, onAction, depth }: { id: string; s: Surface; set: (k
       const opts: { label: Str; value: string }[] = Array.isArray(p.options) ? p.options : [];
       return (
         <div className="flex flex-col gap-1.5">
-          {p.label && <span className="text-[12.5px] font-medium text-[#3E4641]">{val(s, p.label)}</span>}
+          {p.label && <span className="text-[12.5px] font-medium text-[#6E6E73]">{val(s, p.label)}</span>}
           <div className="flex flex-wrap gap-1.5" role="radiogroup">
-            {opts.map((o) => <button key={o.value} type="button" role="radio" aria-checked={cur === o.value} data-a2opt={`${k}:${o.value}`} onClick={() => set(k, o.value)} className={`min-h-[40px] px-3 rounded-full border text-[13px] ${cur === o.value ? 'bg-[#163A2E] text-white border-[#163A2E]' : 'bg-white text-[#1C221F] border-[#C9C1B2]'}`}>{val(s, o.label)}</button>)}
+            {opts.map((o) => <button key={o.value} type="button" role="radio" aria-checked={cur === o.value} data-a2opt={`${k}:${o.value}`} onClick={() => set(k, o.value)} className={`min-h-[44px] px-4 rounded-full text-[14px] font-medium transition ${cur === o.value ? 'bg-[#355241] text-white shadow-[0_4px_12px_rgba(53,82,65,0.3)]' : 'bg-white text-[#1D1D1F] shadow-[0_1px_6px_rgba(0,0,0,0.1)]'}`}>{val(s, o.label)}</button>)}
           </div>
         </div>
       );
     }
     case 'CheckBox': {
       const k = key(p.value?.path);
-      return <label className="flex items-start gap-2 text-[12px] leading-snug text-[#3E4641]"><input data-a2={k} type="checkbox" checked={s.data[k] === true} onChange={(e) => set(k, e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[#163A2E]" /><span>{val(s, p.label)}</span></label>;
+      return <label className="flex items-start gap-2 text-[12px] leading-snug text-[#6E6E73]"><input data-a2={k} type="checkbox" checked={s.data[k] === true} onChange={(e) => set(k, e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[#355241]" /><span>{val(s, p.label)}</span></label>;
     }
     case 'Button': {
       const label = typeof p.child === 'string' && s.components[p.child]?.Text ? val(s, s.components[p.child].Text.text) : 'OK';
       const act = p.action || {};
-      return <button type="button" data-a2act={act.name} onClick={() => { const ctx: Record<string, any> = {}; for (const c of act.context || []) ctx[c.key] = c.value?.path ? s.data[key(c.value.path)] : c.value?.literalString ?? c.value?.literalNumber; onAction(String(act.name || ''), ctx); }} className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold ${p.primary ? 'bg-[#163A2E] text-white' : 'bg-[#FAF8F4] border border-[#C9C1B2] text-[#1C221F]'}`}>{label}</button>;
+      return <button type="button" data-a2act={act.name} onClick={() => { const ctx: Record<string, any> = {}; for (const c of act.context || []) ctx[c.key] = c.value?.path ? s.data[key(c.value.path)] : c.value?.literalString ?? c.value?.literalNumber; onAction(String(act.name || ''), ctx); }} className={`min-h-[48px] px-5 rounded-full text-[15px] font-semibold transition active:scale-[0.98] ${p.primary ? 'bg-[#355241] text-white shadow-[0_6px_16px_rgba(53,82,65,0.28)]' : 'bg-white text-[#1D1D1F] shadow-[0_1px_8px_rgba(0,0,0,0.1)]'}`}>{label}</button>;
     }
     default: return null; // not in the catalog: ignored by design
   }

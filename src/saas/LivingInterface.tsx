@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Heart, X } from 'lucide-react';
+import { Bus, Calculator, CalendarCheck, GraduationCap, Heart, MapPin, Search, ShieldCheck, ShoppingBag, Stethoscope, TrendingUp, TreePine, UserCheck, Utensils, X } from 'lucide-react';
 import { api } from './api';
 import { A2Surface, A2Msg, Btn, Check, Choice, Col, Field, T, begin, comps, data, useSurface, CardC } from './a2ui';
 import { Comp, NearEl, NbRow, Saved, finance, fmtDist, matchProperties, parsePrice, qualify, rand, readSaved, summariseNearby, toggleSaved, valuation, writeSaved } from './bots';
@@ -19,7 +19,7 @@ export function SaveButton({ l, sl }: { l: Pub; sl: ReturnType<typeof useShortli
   const on = sl.has(l.slug);
   return (
     <div className="mt-2.5 flex gap-2">
-      <button type="button" data-testid="save-listing" aria-pressed={on} onClick={() => sl.toggle(l)} className={`min-h-[44px] flex-1 rounded-xl border text-sm font-semibold flex items-center justify-center gap-2 ${on ? 'bg-[#163A2E] text-white border-[#163A2E]' : 'bg-[#FAF8F4] border-[#C9C1B2] text-[#1C221F]'}`}>
+      <button type="button" data-testid="save-listing" aria-pressed={on} onClick={() => sl.toggle(l)} className={`min-h-[48px] flex-1 rounded-full text-[15px] font-semibold flex items-center justify-center gap-2 transition active:scale-[0.98] ${on ? 'bg-[#355241] text-white shadow-[0_6px_16px_rgba(53,82,65,0.28)]' : 'bg-white text-[#1D1D1F] shadow-[0_1px_8px_rgba(0,0,0,0.12)]'}`}>
         <Heart className={`w-4 h-4 ${on ? 'fill-[#DFC58A] text-[#DFC58A]' : ''}`} />{on ? 'Saved to shortlist' : 'Save to shortlist'}
       </button>
     </div>
@@ -30,19 +30,19 @@ export function ShortlistPanel({ sl }: { sl: ReturnType<typeof useShortlist> }) 
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" data-testid="open-shortlist" onClick={() => setOpen(true)} className="min-h-[44px] px-3 rounded-xl border border-[#C9C1B2] bg-[#FAF8F4] text-sm font-medium">Shortlist ({sl.list.length})</button>
+      <button type="button" data-testid="open-shortlist" onClick={() => setOpen(true)} className="min-h-[48px] px-4 rounded-full bg-white shadow-[0_1px_8px_rgba(0,0,0,0.12)] text-[14px] font-semibold">Shortlist ({sl.list.length})</button>
       {open && (
         <div className="fixed inset-0 z-[90] bg-black/50 flex items-end sm:items-center justify-center" role="dialog" aria-label="Saved properties">
-          <div className="w-full sm:max-w-md max-h-[85dvh] overflow-auto bg-[#F5F2EB] rounded-t-2xl sm:rounded-2xl p-4">
+          <div className="w-full sm:max-w-md max-h-[85dvh] overflow-auto bg-[#F5F5F7] rounded-t-3xl sm:rounded-3xl p-4">
             <div className="flex items-center justify-between mb-2"><h2 className="text-base font-semibold">Saved properties</h2><button type="button" aria-label="Close" onClick={() => setOpen(false)} className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5" /></button></div>
             {sl.list.length === 0 && <p className="text-sm text-[#4B544F]">Nothing saved yet. Tap "Save to shortlist" on a property. Saved items stay on this device only.</p>}
             <ul className="flex flex-col gap-2">
               {sl.list.map((x) => (
-                <li key={x.slug} className="rounded-xl border border-[#E3DDD1] bg-[#FDFCF9] p-3" data-testid="saved-item">
+                <li key={x.slug} className="rounded-2xl bg-white shadow-[0_2px_14px_rgba(0,0,0,0.06)] p-3.5" data-testid="saved-item">
                   <div className="text-sm font-semibold">{x.title}</div>
                   <div className="text-xs text-[#4B544F]">{[x.suburb, x.city].filter(Boolean).join(' · ')}</div>
                   <div className="text-xs mt-0.5"><b>{x.price}</b> {[x.beds ? `${x.beds} bed` : '', x.baths ? `${x.baths} bath` : '', x.size ? `${x.size} m²` : ''].filter(Boolean).join(' · ')}</div>
-                  <div className="mt-2 flex gap-2"><a href={`?l=${encodeURIComponent(x.slug)}`} className="min-h-[40px] px-3 rounded-lg bg-[#163A2E] text-white text-[13px] font-semibold flex items-center">Open</a><button type="button" onClick={() => sl.remove(x.slug)} className="min-h-[40px] px-3 rounded-lg border border-[#C9C1B2] text-[13px]">Remove</button></div>
+                  <div className="mt-2 flex gap-2"><a href={`?l=${encodeURIComponent(x.slug)}`} className="min-h-[44px] px-5 rounded-full bg-[#355241] text-white text-[14px] font-semibold flex items-center">Open</a><button type="button" onClick={() => sl.remove(x.slug)} className="min-h-[44px] px-5 rounded-full bg-white shadow-[0_1px_8px_rgba(0,0,0,0.12)] text-[14px] font-medium">Remove</button></div>
                 </li>
               ))}
             </ul>
@@ -92,6 +92,10 @@ export function useNeighbourhood(slug: string, lat: number | null, lng: number |
   return { ...st, run };
 }
 
+const NB_ICON: Record<string, { Icon: any; tint: string }> = {
+  schools: { Icon: GraduationCap, tint: '#355241' }, health: { Icon: Stethoscope, tint: '#B5483A' }, shops: { Icon: ShoppingBag, tint: '#9A7B3F' },
+  food: { Icon: Utensils, tint: '#C2602B' }, transport: { Icon: Bus, tint: '#2F6B8A' }, parks: { Icon: TreePine, tint: '#1E7B3A' }, police: { Icon: ShieldCheck, tint: '#6B4FA0' },
+};
 export function Neighbourhood({ nb, hasCoords }: { nb: ReturnType<typeof useNeighbourhood>; hasCoords: boolean }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -101,38 +105,41 @@ export function Neighbourhood({ nb, hasCoords }: { nb: ReturnType<typeof useNeig
     io.observe(el); return () => io.disconnect();
   }, [hasCoords, nb.status]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <section ref={ref} className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5" data-testid="neighbourhood" aria-label="Neighbourhood information">
-      <h2 className="text-sm font-semibold mb-1">Neighbourhood within 1.5 km</h2>
-      {!hasCoords && <p className="text-xs text-[#4B544F]">The agent has not set the map location yet, so there is nothing to look up.</p>}
-      {hasCoords && (nb.status === 'idle' || nb.status === 'loading') && <p className="text-xs text-[#4B544F]" role="status">Loading nearby places from OpenStreetMap… this can take about 15 seconds.</p>}
-      {nb.status === 'error' && <div><p className="text-xs text-[#8A2C1B]" role="status">Neighbourhood data could not be loaded right now. Nothing is shown rather than guessing.</p><button type="button" onClick={nb.run} className="mt-2 min-h-[40px] px-3 rounded-lg border border-[#C9C1B2] text-[13px]">Try again</button></div>}
+    <section ref={ref} className="bg-white rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4" data-testid="neighbourhood" aria-label="Neighbourhood information">
+      <p className="text-[11px] tracking-[0.14em] font-semibold text-[#8A6D33]">NEIGHBOURHOOD</p>
+      <h2 className="text-[21px] font-bold tracking-tight mt-0.5">What is around you</h2>
+      <p className="text-[13px] text-[#6E6E73] mt-1">Within 1.5 km of this property.</p>
+      {!hasCoords && <p className="text-[13px] text-[#6E6E73] mt-3">The agent has not set the map location yet, so there is nothing to look up.</p>}
+      {hasCoords && (nb.status === 'idle' || nb.status === 'loading') && <p className="text-[13px] text-[#6E6E73] mt-3" role="status">Loading nearby places from OpenStreetMap… this can take about 15 seconds.</p>}
+      {nb.status === 'error' && <div className="mt-3"><p className="text-[13px] text-[#B3261E]" role="status">Neighbourhood data could not be loaded right now. Nothing is shown rather than guessing.</p><button type="button" onClick={nb.run} className="mt-2 min-h-[44px] px-5 rounded-full bg-white shadow-[0_1px_8px_rgba(0,0,0,0.12)] text-[14px] font-medium">Try again</button></div>}
       {nb.status === 'ok' && (
         <>
-          <p className="text-xs text-[#4B544F] mb-2" data-testid="nb-summary">{nb.covered} of {nb.total} everyday categories have something within 1.5 km.</p>
-          <ul className="divide-y divide-[#EEE8DB]">
-            {nb.rows!.map((r) => (
-              <li key={r.key} className="py-1.5 flex items-baseline justify-between gap-3 text-[13px]" data-testid="nb-row">
-                <span>{r.label}</span>
-                <span className="text-right text-[#3E4641]">{r.count ? <><b>{r.count}</b>{r.nearestM != null ? `, nearest ${fmtDist(r.nearestM)}` : ''}{r.nearestName ? ` (${r.nearestName})` : ''}</> : 'none mapped'}</span>
-              </li>
-            ))}
+          <p className="inline-block mt-3 mb-2 rounded-full bg-[#E4F3E8] text-[#1E7B3A] text-[12.5px] font-semibold px-3 py-1" data-testid="nb-summary">{nb.covered} of {nb.total} everyday categories have something within 1.5 km.</p>
+          <ul className="grid grid-cols-1 gap-2">
+            {nb.rows!.map((r) => { const m = NB_ICON[r.key]; return (
+              <li key={r.key} className="flex items-center gap-3 rounded-2xl bg-[#F5F5F7] p-2.5" data-testid="nb-row">
+                <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center" style={{ background: r.count ? m.tint : '#C7C7CC' }}><m.Icon className="w-5 h-5 text-white" /></span>
+                <span className="min-w-0 flex-1"><span className="block text-[14px] font-semibold leading-tight">{r.label}</span><span className="block text-[12.5px] text-[#6E6E73] truncate">{r.count ? `Nearest ${fmtDist(r.nearestM!)}${r.nearestName ? ` · ${r.nearestName}` : ''}` : 'None mapped nearby'}</span></span>
+                <span className="text-[20px] font-bold text-[#1D1D1F] tabular-nums">{r.count}</span>
+              </li>); })}
           </ul>
         </>
       )}
-      <p className="mt-2 text-[11px] text-[#6B746E]">Source: OpenStreetMap contributors (ODbL). Maps can be incomplete. This shows what is nearby, not crime, school quality or noise.</p>
+      <p className="mt-3 text-[11px] text-[#86868B]">Source: OpenStreetMap contributors (ODbL). Maps can be incomplete. This shows what is nearby, not crime, school quality or noise.</p>
     </section>
   );
 }
 
 // ---------- AI employees (rendered as an A2UI surface) ----------
-const BOTS = [
-  { id: 'property', name: 'PropertyBot', role: 'Finds matching properties' },
-  { id: 'valuation', name: 'ValuationBot', role: 'Gives a valuation estimate' },
-  { id: 'finance', name: 'FinanceBot', role: 'Calculates affordability' },
-  { id: 'location', name: 'LocationBot', role: 'Analyses the neighbourhood' },
-  { id: 'viewing', name: 'ViewingBot', role: 'Coordinates property viewings' },
-  { id: 'sales', name: 'SalesBot', role: 'Qualifies buyer enquiries' },
+export const BOT_META = [
+  { id: 'property', name: 'PropertyBot', role: 'Finds matching properties', agentRole: 'Finds matching properties from your listings', Icon: Search, tint: 'linear-gradient(135deg,#355241,#5f8a6d)' },
+  { id: 'valuation', name: 'ValuationBot', role: 'Gives a valuation estimate', agentRole: 'Gives buyers a price estimate', Icon: TrendingUp, tint: 'linear-gradient(135deg,#9A7B3F,#C8AE82)' },
+  { id: 'finance', name: 'FinanceBot', role: 'Calculates affordability', agentRole: 'Works out affordability and repayments', Icon: Calculator, tint: 'linear-gradient(135deg,#2F6B8A,#5aa0c0)' },
+  { id: 'location', name: 'LocationBot', role: 'Analyses the neighbourhood', agentRole: 'Analyses the neighbourhood', Icon: MapPin, tint: 'linear-gradient(135deg,#B5483A,#e0806f)' },
+  { id: 'viewing', name: 'ViewingBot', role: 'Coordinates property viewings', agentRole: 'Sends viewing requests to your WhatsApp', Icon: CalendarCheck, tint: 'linear-gradient(135deg,#6B4FA0,#9b82cf)' },
+  { id: 'sales', name: 'SalesBot', role: 'Qualifies buyer enquiries', agentRole: 'Qualifies enquiries, sends leads to you', Icon: UserCheck, tint: 'linear-gradient(135deg,#1E7B3A,#4fb06a)' },
 ] as const;
+const BOTS = BOT_META;
 type BotId = (typeof BOTS)[number]['id'];
 
 const ctxNum = (v: any): number | null => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -140,10 +147,11 @@ const CAP = (id: string, text: string) => T(id, text, 'caption');
 const waUrl = (num: string, text: string) => `https://wa.me/${num.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
 
 export function LivingInterface({ l, slug, nb, sl, compsList, getEventsSummary }: { l: Pub; slug: string; nb: ReturnType<typeof useNeighbourhood>; sl: ReturnType<typeof useShortlist>; compsList: Comp[] | null; getEventsSummary: () => string }) {
-  const [bot, setBot] = useState<BotId>('property');
+  const [bot, setBot] = useState<BotId | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const { surface, apply, set, reset } = useSurface();
   const price = useMemo(() => parsePrice(l.price), [l.price]);
-  const S = bot;
+  const S = bot || 'property';
 
   const initial = (id: BotId): A2Msg[] => {
     switch (id) {
@@ -156,7 +164,7 @@ export function LivingInterface({ l, slug, nb, sl, compsList, getEventsSummary }
     }
   };
 
-  useEffect(() => { reset(); apply(initial(bot)); }, [bot]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { reset(); if (bot) { apply(initial(bot)); setTimeout(() => panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60); } }, [bot]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const say = (k: 'out' | 'out2', text: string) => apply([data(S, { [k]: text })]);
 
@@ -218,16 +226,28 @@ export function LivingInterface({ l, slug, nb, sl, compsList, getEventsSummary }
     }
   };
 
+  const cur = BOTS.find((b) => b.id === bot);
   return (
-    <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5" data-testid="living-interface" aria-label="AI employees">
-      <h2 className="text-sm font-semibold">Your AI property team</h2>
-      <p className="text-xs text-[#4B544F] mb-2">Six helpers for this property. They run on the numbers and listings, they do not make things up.</p>
-      <div className="flex gap-1.5 overflow-x-auto pb-1.5" role="tablist">
-        {BOTS.map((b) => <button key={b.id} type="button" role="tab" aria-selected={bot === b.id} data-bot={b.id} onClick={() => setBot(b.id)} className={`shrink-0 min-h-[40px] px-3 rounded-full border text-[13px] font-medium ${bot === b.id ? 'bg-[#163A2E] text-white border-[#163A2E]' : 'bg-white text-[#1C221F] border-[#C9C1B2]'}`}>{b.name}</button>)}
+    <section className="bg-white rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4" data-testid="living-interface" aria-label="AI employees">
+      <p className="text-[11px] tracking-[0.14em] font-semibold text-[#8A6D33]">LIVING INTERFACE</p>
+      <h2 className="text-[21px] font-bold tracking-tight mt-0.5">Your AI property team</h2>
+      <p className="text-[13px] text-[#6E6E73] mt-1">Six helpers for this home. They work from real numbers and listings, they do not make things up.</p>
+      <div className="grid grid-cols-2 gap-2.5 mt-3.5" role="tablist">
+        {BOTS.map((b) => (
+          <button key={b.id} type="button" role="tab" aria-selected={bot === b.id} data-bot={b.id} onClick={() => setBot(bot === b.id ? null : b.id)} className={`text-left rounded-2xl p-3 transition active:scale-[0.98] ${bot === b.id ? 'bg-[#EEF3F0] ring-2 ring-[#355241]' : 'bg-[#F5F5F7]'}`}>
+            <span className="w-10 h-10 rounded-xl flex items-center justify-center shadow-[0_4px_10px_rgba(0,0,0,0.12)]" style={{ background: b.tint }}><b.Icon className="w-5 h-5 text-white" /></span>
+            <span className="block mt-2 text-[14.5px] font-semibold text-[#1D1D1F]">{b.name}</span>
+            <span className="block text-[12px] leading-snug text-[#6E6E73]">{b.role}</span>
+          </button>
+        ))}
       </div>
-      <p className="text-[12px] text-[#4B544F] my-1.5"><b>{BOTS.find((b) => b.id === bot)!.name}</b>: {BOTS.find((b) => b.id === bot)!.role}</p>
-      <A2Surface surface={surface} set={set} onAction={onAction} />
-      <p className="mt-2.5 text-[10.5px] text-[#6B746E]">Interface format: Google A2UI (open source, Apache-2.0).</p>
+      {cur && (
+        <div ref={panelRef} className="mt-3.5 rounded-2xl border border-black/[0.06] p-3.5" data-testid="bot-panel">
+          <div className="flex items-center gap-2.5 mb-3"><span className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: cur.tint }}><cur.Icon className="w-4 h-4 text-white" /></span><div><p className="text-[15px] font-semibold leading-tight">{cur.name}</p><p className="text-[12px] text-[#6E6E73]">{cur.role}</p></div></div>
+          <A2Surface surface={surface} set={set} onAction={onAction} />
+        </div>
+      )}
+      <p className="mt-3 text-[10.5px] text-[#86868B]">Interface format: Google A2UI (open source, Apache-2.0).</p>
     </section>
   );
 }

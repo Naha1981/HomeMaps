@@ -82,8 +82,8 @@ export function BuyerListing({ slug }: { slug: string }) {
     return { ...base, id: slug, reference: slug.slice(-8).toUpperCase(), isDemo: false, title: l.title, suburb: l.suburb, city: l.city, priceDisplay: l.price, features: { bedrooms: l.beds, bathrooms: l.baths, floorSizeSqm: l.size }, publicLocationPrecision: 'exact', coordinates: { exact: c, approximateCentre: c, approximateRadiusMetres: 300 }, agent: { displayName: 'Agent', whatsappNumber: l.whatsapp || '' } } as PropertyListing;
   }, [data, slug]);
 
-  if (err) return <div className="min-h-screen flex items-center justify-center bg-[#F5F2EB] text-[#1C221F] p-6 text-center">{err}</div>;
-  if (!data) return <div className="min-h-screen flex items-center justify-center bg-[#F5F2EB] text-[#1C221F]">Loading…</div>;
+  if (err) return <div className="min-h-screen flex items-center justify-center bg-[#F5F5F7] text-[#1D1D1F] p-6 text-center">{err}</div>;
+  if (!data) return <div className="min-h-screen flex items-center justify-center bg-[#F5F5F7] text-[#1D1D1F]">Loading…</div>;
   const l = data.listing;
   const withSummary = (url: string) => (consent && listing ? `${url}${encodeURIComponent('\n\n' + buildAgentSummary(computeIntent(getEvents()), listing.reference))}` : url);
   const hasWa = !!listing && !!l.whatsapp;
@@ -96,36 +96,36 @@ export function BuyerListing({ slug }: { slug: string }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F2EB] text-[#1C221F] font-sans antialiased">
+    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] font-sans antialiased">
       <main className="max-w-2xl mx-auto px-3 py-3 sm:px-6 flex flex-col gap-3">
-        <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5">
-          <h1 className="text-lg font-semibold">{l.title}</h1>
+        <section className="bg-white rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4">
+          <h1 className="text-[24px] leading-7 font-bold tracking-tight">{l.title}</h1>
           <p className="text-sm text-[#4B544F]">{[l.suburb, l.city].filter(Boolean).join(' · ')}</p>
-          <div className="mt-2 flex items-baseline justify-between"><span className="text-lg font-bold text-[#163A2E]">{l.price}</span><span className="text-xs text-[#4B544F]">{[l.beds ? `${l.beds} bed` : '', l.baths ? `${l.baths} bath` : '', l.size ? `${l.size} m²` : ''].filter(Boolean).join(' · ')}</span></div>
+          <div className="mt-2 flex items-baseline justify-between"><span className="text-[22px] font-bold text-[#355241]">{l.price}</span><span className="text-xs text-[#4B544F]">{[l.beds ? `${l.beds} bed` : '', l.baths ? `${l.baths} bath` : '', l.size ? `${l.size} m²` : ''].filter(Boolean).join(' · ')}</span></div>
           <div className="mt-2.5 flex gap-2 items-stretch"><div className="flex-1"><SaveButton l={l} sl={sl} /></div><div className="mt-2.5"><ShortlistPanel sl={sl} /></div></div>
         </section>
-        <section aria-label="Property location map" className="relative w-full h-[calc(100dvh-9rem)] min-h-[440px] max-h-[820px] rounded-2xl overflow-hidden border border-[#DED7C9] bg-[#EAE5DA]">
+        <section aria-label="Property location map" className="relative w-full h-[calc(100dvh-9rem)] min-h-[440px] max-h-[820px] rounded-3xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.08)] bg-[#EAE5DA]">
           {listing ? <OsmMap listing={listing} testPin={false} onOpenRooms={() => data.photos.length ? setTour(true) : alert('The agent has not added room photos yet.')} /> : <div className="p-6 text-sm">The agent has not set the map location yet.</div>}
         </section>
-        {l.description && <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5 text-sm leading-relaxed whitespace-pre-line">{l.description}</section>}
+        {l.description && <section className="bg-white rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4 text-sm leading-relaxed whitespace-pre-line">{l.description}</section>}
         <Neighbourhood nb={nb} hasCoords={l.lat != null && l.lng != null} />
         <LivingInterface l={l} slug={slug} nb={nb} sl={sl} compsList={compsList} getEventsSummary={() => (listing ? buildAgentSummary(computeIntent(getEvents()), listing.reference) : '')} />
         {hasWa && (
-          <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5">
+          <section className="bg-white rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4">
             <label className="flex items-start gap-2 mb-2.5 text-[12px] leading-snug text-[#3E4641] cursor-pointer">
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[#163A2E]" data-testid="consent" />
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[#355241]" data-testid="consent" />
               <span>Share what I looked at (map commands, rooms viewed, time spent) with the agent in my WhatsApp message. Off by default.</span>
             </label>
-            <a href={withSummary(buildWhatsAppUrl(listing!, 'ask'))} target="_blank" rel="noopener noreferrer" onClick={() => track('whatsapp_cta_click', { button: 'ask' })} className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#163A2E] text-white font-semibold text-sm flex items-center justify-center gap-2"><MessageCircle className="w-4 h-4 text-[#DFC58A]" />Ask about this property on WhatsApp</a>
-            <a href={withSummary(buildWhatsAppUrl(listing!, 'viewing'))} target="_blank" rel="noopener noreferrer" onClick={() => track('viewing_cta_click')} className="mt-2 w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#C9C1B2] font-medium text-sm flex items-center justify-center">Request a viewing</a>
+            <a href={withSummary(buildWhatsAppUrl(listing!, 'ask'))} target="_blank" rel="noopener noreferrer" onClick={() => track('whatsapp_cta_click', { button: 'ask' })} className="w-full min-h-[50px] px-4 py-2.5 rounded-full bg-[#355241] text-white font-semibold text-[15px] shadow-[0_6px_16px_rgba(53,82,65,0.28)] flex items-center justify-center gap-2"><MessageCircle className="w-4 h-4 text-[#DFC58A]" />Ask about this property on WhatsApp</a>
+            <a href={withSummary(buildWhatsAppUrl(listing!, 'viewing'))} target="_blank" rel="noopener noreferrer" onClick={() => track('viewing_cta_click')} className="mt-2 w-full min-h-[50px] px-4 py-2.5 rounded-full bg-white shadow-[0_1px_8px_rgba(0,0,0,0.12)] font-semibold text-[15px] flex items-center justify-center">Request a viewing</a>
           </section>
         )}
-        <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5" data-testid="lead-form">
+        <section className="bg-white rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4" data-testid="lead-form">
           <h2 className="text-sm font-semibold mb-2">Want the agent to contact you?</h2>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" className="w-full h-11 px-3 mb-2 rounded-lg border border-[#C9C1B2] bg-white text-[16px]" />
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Your phone number" aria-label="Your phone number" inputMode="tel" className="w-full h-11 px-3 mb-2 rounded-lg border border-[#C9C1B2] bg-white text-[16px]" />
-          <label className="flex items-start gap-2 text-[12px] leading-snug text-[#3E4641]"><input type="checkbox" checked={leadConsent} onChange={(e) => setLeadConsent(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[#163A2E]" data-testid="lead-consent" /><span>I agree the agent may contact me about this property, and see what I looked at on this page. I can ask them to delete my details.</span></label>
-          <button type="button" disabled={!leadConsent || (!name && !phone)} onClick={sendLead} className="mt-2.5 w-full min-h-[44px] rounded-xl bg-[#163A2E] text-white font-semibold text-sm disabled:opacity-40">Send my details</button>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" aria-label="Your name" className="w-full h-12 px-3.5 mb-2 rounded-xl bg-[#F5F5F7] text-[16px] outline-none border border-transparent focus:border-[#355241] focus:bg-white" />
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Your phone number" aria-label="Your phone number" inputMode="tel" className="w-full h-12 px-3.5 mb-2 rounded-xl bg-[#F5F5F7] text-[16px] outline-none border border-transparent focus:border-[#355241] focus:bg-white" />
+          <label className="flex items-start gap-2 text-[12px] leading-snug text-[#3E4641]"><input type="checkbox" checked={leadConsent} onChange={(e) => setLeadConsent(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[#355241]" data-testid="lead-consent" /><span>I agree the agent may contact me about this property, and see what I looked at on this page. I can ask them to delete my details.</span></label>
+          <button type="button" disabled={!leadConsent || (!name && !phone)} onClick={sendLead} className="mt-2.5 w-full min-h-[50px] rounded-full bg-[#355241] text-white font-semibold text-[15px] shadow-[0_6px_16px_rgba(53,82,65,0.28)] disabled:opacity-40 disabled:shadow-none">Send my details</button>
           {sent && <p role="status" className="mt-2 text-xs">{sent}</p>}
         </section>
         <p className="text-[11px] text-center text-[#6B746E] pb-4">Powered by NahaLabs Property Vision</p>

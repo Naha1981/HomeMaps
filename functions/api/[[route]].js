@@ -179,8 +179,8 @@ export async function onRequest({ request, env, params }) {
     if (!user) return bad('not logged in', 401);
 
     if (path === '/listings' && m === 'GET') {
-      const r = await env.DB.prepare('SELECT * FROM listings WHERE user_id = ? ORDER BY updated DESC').bind(user.id).all();
-      return json({ listings: r.results.map(listingOut) });
+      const r = await env.DB.prepare('SELECT l.*, (SELECT id FROM photos WHERE listing_id = l.id ORDER BY position LIMIT 1) AS cover, (SELECT COUNT(*) FROM leads WHERE listing_id = l.id) AS lead_count, (SELECT COUNT(DISTINCT sid) FROM events WHERE listing_id = l.id) AS visitors FROM listings l WHERE l.user_id = ? ORDER BY l.updated DESC').bind(user.id).all();
+      return json({ listings: r.results.map((x) => ({ ...listingOut(x), cover: x.cover || null, leads: x.lead_count || 0, visitors: x.visitors || 0 })) });
     }
     if (path === '/listings' && m === 'POST') {
       const c = await env.DB.prepare('SELECT COUNT(*) c FROM listings WHERE user_id = ?').bind(user.id).first();
