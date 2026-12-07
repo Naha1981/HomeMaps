@@ -12,4 +12,5 @@ CREATE TABLE IF NOT EXISTS attempts (k TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_attempts ON attempts(k, ts);
 -- run once on the existing db: ALTER TABLE users ADD COLUMN rec_hash TEXT;
 -- run once on the existing db: ALTER TABLE photos ADD COLUMN depth BLOB;
+-- ALTER TABLE photos ADD COLUMN room TEXT; ALTER TABLE photos ADD COLUMN room_conf REAL; ALTER TABLE photos ADD COLUMN room_src TEXT;
 -- run once on the existing db: ALTER TABLE listings ADD COLUMN status TEXT DEFAULT 'for_sale';

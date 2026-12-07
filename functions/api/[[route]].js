@@ -41,6 +41,7 @@ async function limited(env, req, kind, extra, max, windowMs, record = true) {
 const newCode = () => rid(5).toUpperCase().match(/.{1,4}/g).join('-');
 const listingOut = (r) => ({ id: r.id, slug: r.slug, title: r.title, suburb: r.suburb, city: r.city, price: r.price, beds: r.beds, baths: r.baths, size: r.size, lat: r.lat, lng: r.lng, description: r.description, whatsapp: r.whatsapp, published: !!r.published, status: ['under_offer', 'sold'].includes(r.status) ? r.status : 'for_sale', updated: r.updated });
 
+const ROOMS = ['living_room', 'kitchen', 'bedroom', 'bathroom', 'dining_room', 'outdoor', 'other'];
 export async function onRequest({ request, env, params }) {
   const url = new URL(request.url);
   const path = '/' + (Array.isArray(params.route) ? params.route.join('/') : params.route || '');
@@ -53,7 +54,7 @@ export async function onRequest({ request, env, params }) {
     if (path === '/public/listing' && m === 'GET') {
       const l = await env.DB.prepare('SELECT * FROM listings WHERE slug = ? AND published = 1').bind(url.searchParams.get('slug') || '').first();
       if (!l) return bad('not found', 404);
-      const ph = await env.DB.prepare('SELECT id, name, position, (depth IS NOT NULL) AS has3d FROM photos WHERE listing_id = ? ORDER BY position').bind(l.id).all();
+      const ph = await env.DB.prepare('SELECT id, name, position, room, room_conf, room_src, (depth IS NOT NULL) AS has3d FROM photos WHERE listing_id = ? ORDER BY position').bind(l.id).all();
       const o = listingOut(l); delete o.id;
       return json({ listing: o, photos: ph.results });
     }
@@ -68,6 +69,88 @@ export async function onRequest({ request, env, params }) {
       if (!l) return bad('not found', 404);
       const r = await env.DB.prepare('SELECT l.id, l.slug, l.title, l.suburb, l.city, l.price, l.beds, l.baths, l.size, l.lat, l.lng, l.whatsapp, l.status, (SELECT id FROM photos WHERE listing_id = l.id ORDER BY position LIMIT 1) AS cover FROM listings l WHERE l.user_id = ? AND l.published = 1 AND l.lat IS NOT NULL AND l.lng IS NOT NULL ORDER BY l.updated DESC LIMIT 80').bind(l.user_id).all();
       return json({ pins: r.results.map((x) => ({ slug: x.slug, title: x.title, suburb: x.suburb, city: x.city, price: x.price, beds: x.beds, baths: x.baths, size: x.size, lat: x.lat, lng: x.lng, whatsapp: x.whatsapp, status: ['under_offer', 'sold'].includes(x.status) ? x.status : 'for_sale', coverUrl: x.cover ? '/api/public/photo?id=' + x.cover : null, current: x.id === l.id })) });
+    }
+    if (path === '/public/places' && m === 'GET') {
+      const CATS = { schools: 'nwr[amenity~"^(school|kindergarten)$"]', shops: 'nwr[shop~"^(supermarket|mall|convenience)$"]', hospitals: 'nwr[amenity~"^(hospital|clinic|doctors)$"]', pharmacies: 'nwr[amenity=pharmacy]', restaurants: 'nwr[amenity~"^(restaurant|cafe|fast_food)$"]', parks: 'nwr[leisure~"^(park|playground)$"]', transport: 'nwr[highway=bus_stop];nwr[railway~"^(station|tram_stop)$"]', police: 'nwr[amenity=police]' };
+      const cat = url.searchParams.get('cat') || '';
+      const la = Number(url.searchParams.get('lat')), lo = Number(url.searchParams.get('lng'));
+      const r = Math.min(8000, Math.max(300, Number(url.searchParams.get('r')) || 2000));
+      if (!CATS[cat] || !Number.isFinite(la) || !Number.isFinite(lo)) return bad('bad params', 400);
+      const around = `(around:${r},${la.toFixed(5)},${lo.toFixed(5)})`;
+      const q = `[out:json][timeout:25];(${CATS[cat].split(';').map((x) => x + around + ';').join('')});out center 60;`;
+      for (const ep of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter']) {
+        try {
+          const rr = await fetch(ep, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'NahaLabsPropertyVision/1.0 (ai-solutions@nahalabs.co.za)', accept: 'application/json' }, body: 'data=' + encodeURIComponent(q) });
+          const t = await rr.text();
+          if (!rr.ok || t[0] !== '{') continue;
+          const j = JSON.parse(t);
+          const items = (j.elements || []).map((e) => ({ lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon, name: (e.tags && e.tags.name) || '' })).filter((e) => Number.isFinite(e.lat) && Number.isFinite(e.lng));
+          return json({ cat, r, items });
+        } catch (e) { /* next */ }
+      }
+      try {
+        const TERMS = { schools: ['school'], shops: ['supermarket', 'shopping centre'], hospitals: ['hospital', 'clinic'], pharmacies: ['pharmacy'], restaurants: ['restaurant', 'cafe'], parks: ['park'], transport: ['bus stop', 'train station'], police: ['police station'] };
+        const dl = r / 111320, dg = dl / Math.cos((la * Math.PI) / 180), vb = [lo - dg, la + dl, lo + dg, la - dl].join(',');
+        const items = []; let ok = 0;
+        for (const term of TERMS[cat]) {
+          const rr = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&bounded=1&limit=40&q=${encodeURIComponent(term)}&viewbox=${vb}`, { headers: { 'user-agent': 'NahaLabsPropertyVision/1.0 (ai-solutions@nahalabs.co.za)' } });
+          if (rr.ok) { ok++; for (const x of await rr.json()) items.push({ lat: Number(x.lat), lng: Number(x.lon), name: x.name || '' }); }
+          await new Promise((k) => setTimeout(k, 1100));
+        }
+        if (ok) return json({ cat, r, items, source: 'nominatim' });
+      } catch (e) { /* fall through */ }
+      return bad('places source unavailable', 502);
+    }
+    if (path === '/public/mapcmd' && m === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const text = String(body.text || '').slice(0, 200).trim();
+      if (!text) return bad('empty command', 400);
+      const ACTIONS = ['showRoomPhotos', 'compareRooms', 'flyTo', 'showNearbyPlaces', 'drawRoute', 'compareProperties', 'filterProperties', 'reset'];
+      const CATN = ['schools', 'shops', 'hospitals', 'pharmacies', 'restaurants', 'parks', 'transport', 'police'];
+      const parseMoney = (t) => { const x = /r?\s*([\d][\d\s.,]*)\s*(m|million|k|thousand)?/i.exec(t); if (!x) return null; let n = parseFloat(x[1].replace(/[\s,]/g, '')); if (!Number.isFinite(n)) return null; const u = (x[2] || '').toLowerCase(); if (u === 'm' || u === 'million') n *= 1e6; else if (u === 'k' || u === 'thousand') n *= 1e3; return Math.round(n); };
+      const catOf = (t) => { t = t.toLowerCase(); if (/school|kinder|creche/.test(t)) return 'schools'; if (/shop|supermarket|mall|grocer|store/.test(t)) return 'shops'; if (/hospital|clinic|doctor/.test(t)) return 'hospitals'; if (/pharmac|chemist/.test(t)) return 'pharmacies'; if (/restaurant|cafe|coffee|food/.test(t)) return 'restaurants'; if (/park|playground/.test(t)) return 'parks'; if (/bus|taxi|train|station|transport|gautrain/.test(t)) return 'transport'; if (/police/.test(t)) return 'police'; return null; };
+      const roomOf = (t) => { t = t.toLowerCase(); if (/kitchen/.test(t)) return 'kitchen'; if (/bathroom|shower|toilet|bath\b/.test(t)) return 'bathroom'; if (/bedroom|\bbed\b/.test(t)) return 'bedroom'; if (/dining|dinning/.test(t)) return 'dining_room'; if (/living|lounge|sitting/.test(t)) return 'living_room'; if (/garden|patio|balcony|pool|outdoor/.test(t)) return 'outdoor'; return null; };
+      const rules = (t) => {
+        const l = t.toLowerCase();
+        let x;
+        if (/^(reset|clear|start over|show all)/.test(l)) return { action: 'reset' };
+        if ((x = /(?:fly|take|go|show|zoom|jump|move)(?:\s+me)?\s+to\s+(.+)$/i.exec(t))) return { action: 'flyTo', place: x[1].replace(/[.?!]+$/, '').trim() };
+        { const rm = roomOf(l); if (rm && /compare/.test(l)) return { action: 'compareRooms', room: rm }; if (rm) return { action: 'showRoomPhotos', room: rm }; }
+        if (/compare/.test(l)) return { action: 'compareProperties' };
+        if (/(route|directions?|how do i get|walk|drive|navigate).*(nearest|closest|to)/.test(l) || /nearest|closest/.test(l)) { const c = catOf(l) || 'shops'; return { action: 'drawRoute', category: c, mode: /walk|foot/.test(l) ? 'foot' : 'driving' }; }
+        if (/(propert|home|house|listing|flat|apartment).*(below|under|less than|cheaper than|up to|max)/.test(l) || /(below|under|less than|cheaper than)\s*r?\s*\d/.test(l)) { const n = parseMoney(l.split(/below|under|less than|cheaper than|up to|max/).pop()); if (n) return { action: 'filterProperties', maxPrice: n }; }
+        const c = catOf(l); if (c) { const km = /(\d+(?:\.\d+)?)\s*km/.exec(l); return { action: 'showNearbyPlaces', category: c, radiusKm: km ? Math.min(8, Number(km[1])) : 2 }; }
+        return null;
+      };
+      let out = null, via = 'ai', aiErr = '', aiModel = '';
+      if (env.AI) {
+        try {
+          const sys = `You convert a property buyer's map command into ONE JSON object. Allowed actions only: flyTo{place}, showNearbyPlaces{category in [${CATN.join(',')}], radiusKm number 0.5-8}, drawRoute{category in [${CATN.join(',')}], mode "driving"|"foot"} (route from the current home to the nearest place of that category), compareProperties{} (compare listed homes nearby), showRoomPhotos{room in [living_room,kitchen,bedroom,bathroom,dining_room,outdoor]} (show the listing's real photos of that room), compareRooms{room} (compare the photos of two rooms of the same type), filterProperties{maxPrice number in rand, e.g. R2m = 2000000}, reset{}. Output only JSON like {"action":"flyTo","place":"Sandton"}. If the command fits none, output {"action":"none"}.`;
+          let r = null;
+          for (const mdl of ['@cf/meta/llama-3.2-3b-instruct', '@cf/meta/llama-3.1-8b-instruct-fp8', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/mistralai/mistral-small-3.1-24b-instruct']) {
+            try { r = await env.AI.run(mdl, { messages: [{ role: 'system', content: sys }, { role: 'user', content: text }], max_tokens: 120, temperature: 0 }); aiModel = mdl; break; } catch (e2) { aiErr = String(e2 && e2.message || e2).slice(0, 120); }
+          }
+          if (!r) throw new Error(aiErr);
+          const raw = String(r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || '');
+          const mm = /\{[\s\S]*\}/.exec(raw);
+          if (mm) out = JSON.parse(mm[0]);
+        } catch (e) { out = null; aiErr = String(e && e.message || e).slice(0, 160); }
+      }
+      // Validate: whitelist only, typed args only. Anything else is dropped.
+      const clean = (o) => {
+        if (!o || !ACTIONS.includes(o.action)) return null;
+        const a = { action: o.action };
+        if (o.action === 'showRoomPhotos' || o.action === 'compareRooms') { if (!ROOMS.includes(o.room)) return null; a.room = o.room; }
+        if (o.action === 'flyTo') { a.place = String(o.place || '').slice(0, 80).replace(/[<>]/g, ''); if (!a.place) return null; }
+        if (o.action === 'showNearbyPlaces') { if (!CATN.includes(o.category)) return null; a.category = o.category; a.radiusKm = Math.min(8, Math.max(0.5, Number(o.radiusKm) || 2)); }
+        if (o.action === 'drawRoute') { if (!CATN.includes(o.category)) return null; a.category = o.category; a.mode = o.mode === 'foot' ? 'foot' : 'driving'; }
+        if (o.action === 'filterProperties') { const n = Number(o.maxPrice); if (!Number.isFinite(n) || n < 10000 || n > 1e9) return null; a.maxPrice = Math.round(n); }
+        return a;
+      };
+      let act = clean(out);
+      if (!act) { via = 'rules'; act = clean(rules(text)); }
+      if (!act) return json({ ok: false, via, message: 'I can fly to a place, show schools/shops/clinics nearby, route to the nearest one, filter homes by price, or compare homes.' });
+      return json({ ok: true, via, ...act, ...(via === 'ai' ? { model: aiModel } : {}), ...(aiErr ? { aiErr } : {}) });
     }
     if (path === '/public/nearby' && m === 'GET') {
       const l = await env.DB.prepare('SELECT lat, lng FROM listings WHERE slug = ? AND published = 1').bind(url.searchParams.get('slug') || '').first();
@@ -230,6 +313,35 @@ export async function onRequest({ request, env, params }) {
       await env.DB.prepare('INSERT INTO photos (id, listing_id, user_id, name, position, mime, data) VALUES (?,?,?,?,?,?,?)').bind(id, l.id, user.id, str(b.name, 60), c.p + 1, b.mime, bin).run();
       return json({ id });
     }
+    mm = path.match(/^\/listings\/([0-9a-f]+)\/rooms$/);
+    if (mm && m === 'POST') {
+      // Sorts the agent's own uploaded photos into rooms: name keyword first, else object detection (Workers AI detr-resnet-50, free tier).
+      if (!env.AI) return bad('Workers AI not bound', 501);
+      const l = await env.DB.prepare('SELECT id FROM listings WHERE id = ? AND user_id = ?').bind(mm[1], user.id).first();
+      if (!l) return bad('not found', 404);
+      if (await limited(env, request, 'ai', user.id, 60, 864e5)) return bad('Daily free AI limit reached for this account.', 429);
+      const ph = await env.DB.prepare('SELECT id, name, data FROM photos WHERE listing_id = ? ORDER BY position').bind(l.id).all();
+      const byName = (n) => { n = String(n || '').toLowerCase(); if (/kitchen/.test(n)) return 'kitchen'; if (/bath|shower|toilet|en.?suite|ensuite/.test(n)) return 'bathroom'; if (/bed/.test(n)) return 'bedroom'; if (/din/.test(n)) return 'dining_room'; if (/lounge|living|sitting/.test(n)) return 'living_room'; if (/garden|pool|patio|balcony|garage|exterior|yard|braai/.test(n)) return 'outdoor'; return null; };
+      const out = [];
+      for (const p of ph.results) {
+        let room = byName(p.name), conf = room ? 1 : 0, src = room ? 'agent-named' : 'ai-objects', objs = [];
+        if (!room) {
+          try {
+            const det = await env.AI.run('@cf/facebook/detr-resnet-50', { image: [...new Uint8Array(p.data)] });
+            const sc = {}; for (const o of det || []) { if (o.score > 0.5) { objs.push(o.label); sc[o.label] = Math.max(sc[o.label] || 0, o.score); } }
+            const g = (...k) => Math.max(0, ...k.map((x) => sc[x] || 0));
+            const bathSig = g('toilet') * 1.1 + g('toothbrush', 'hair drier') * 0.9 + (sc.sink && !g('oven', 'refrigerator', 'microwave', 'toaster', 'bowl', 'knife') ? g('sink') * 0.75 : 0);
+            const cand = { bathroom: bathSig, bedroom: g('bed') * 1.05, kitchen: Math.max(g('oven', 'refrigerator', 'microwave', 'toaster'), g('sink') * 0.6), living_room: g('couch', 'tv'), dining_room: g('dining table') * 0.8, outdoor: g('car', 'truck', 'bench', 'bicycle', 'bird') * 0.8 };
+            const best = Object.entries(cand).sort((a, b) => b[1] - a[1])[0];
+            if (best && best[1] >= 0.5) { room = best[0]; conf = Math.min(0.99, Math.round(best[1] * 100) / 100); }
+          } catch (e) { /* leave unsorted */ }
+        }
+        if (!room) { room = 'other'; conf = 0; src = 'unsorted'; }
+        await env.DB.prepare('UPDATE photos SET room = ?, room_conf = ?, room_src = ? WHERE id = ? AND user_id = ?').bind(room, conf, src, p.id, user.id).run();
+        out.push({ id: p.id, room, conf, src, objects: [...new Set(objs)].slice(0, 6) });
+      }
+      return json({ photos: out, model: '@cf/facebook/detr-resnet-50' });
+    }
     mm = path.match(/^\/photos\/([0-9a-f]+)\/detect$/);
     if (mm && m === 'POST') {
       if (!env.AI) return bad('Workers AI not bound', 501);
@@ -259,7 +371,7 @@ export async function onRequest({ request, env, params }) {
       const r = await env.DB.prepare('SELECT mime, data, name FROM photos WHERE id = ? AND user_id = ?').bind(mm[1], user.id).first();
       if (!r) return bad('not found', 404);
       if (m === 'GET') return new Response(new Uint8Array(r.data), { headers: { 'content-type': r.mime, 'cache-control': 'private, max-age=60' } });
-      if (m === 'PUT') { const b = await request.json(); await env.DB.prepare('UPDATE photos SET name = ? WHERE id = ? AND user_id = ?').bind(str(b.name, 60), mm[1], user.id).run(); return json({ ok: true }); }
+      if (m === 'PUT') { const b = await request.json(); await env.DB.prepare("UPDATE photos SET name = ?, room = COALESCE(?, room), room_src = CASE WHEN ? IS NULL THEN room_src ELSE 'agent-set' END, room_conf = CASE WHEN ? IS NULL THEN room_conf ELSE 1 END WHERE id = ? AND user_id = ?").bind(str(b.name, 60), ROOMS.includes(b.room) ? b.room : null, ROOMS.includes(b.room) ? b.room : null, ROOMS.includes(b.room) ? b.room : null, mm[1], user.id).run(); return json({ ok: true }); }
       if (m === 'DELETE') { await env.DB.prepare('DELETE FROM photos WHERE id = ? AND user_id = ?').bind(mm[1], user.id).run(); return json({ ok: true }); }
     }
     mm = path.match(/^\/listings\/([0-9a-f]+)\/leads$/);

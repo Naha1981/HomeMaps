@@ -8,11 +8,13 @@ import { api } from './api';
 import { LivingInterface, Neighbourhood, SaveButton, ShortlistPanel, useNeighbourhood, useShortlist } from './LivingInterface';
 import type { Comp } from './bots';
 import { PinMap } from './PinMap';
+import { CommandMap, priceNum } from './CommandMap';
+import { RoomExplorer } from './RoomExplorer';
 import { SAMPLE_PINS, asStatus, PinListing } from './samplePins';
 const DepthView = React.lazy(() => import('./DepthView'));
 
 interface Pub { title: string; suburb: string; city: string; price: string; beds: number; baths: number; size: number; lat: number | null; lng: number | null; description: string; whatsapp: string; slug: string }
-interface Ph { id: string; name: string; position: number; has3d?: number }
+interface Ph { id: string; name: string; position: number; has3d?: number; room?: string | null; room_conf?: number | null; room_src?: string | null }
 
 function PhotoTour({ photos, onClose }: { photos: Ph[]; onClose: () => void }) {
   const [i, setI] = useState(0);
@@ -60,7 +62,9 @@ export function BuyerListing({ slug }: { slug: string }) {
   const sample = typeof window !== 'undefined' && (() => { const q = new URLSearchParams(window.location.search); return q.get('sample') === '1' || q.get('l') === 'new-listing-a43f69'; })();
   const [pins, setPins] = useState<PinListing[] | null>(null); const [pinMsg, setPinMsg] = useState('');
   useEffect(() => { api(`/public/pins?slug=${encodeURIComponent(slug)}`).then((r) => setPins(r.pins.map((p: any) => ({ ...p, status: asStatus(p.status) })))).catch(() => setPins([])); }, [slug]);
-  const mapPins = useMemo(() => [...(pins || []), ...(sample ? SAMPLE_PINS : [])], [pins, sample]);
+  const allPins = useMemo(() => [...(pins || []), ...(sample ? SAMPLE_PINS : [])], [pins, sample]);
+  const [maxPrice, setMaxPrice] = useState<number | null>(null); const pinMapRef = useRef<any>(null);
+  const mapPins = useMemo(() => (maxPrice == null ? allPins : allPins.filter((p) => { const v = priceNum(p.price); return v !== null && v <= maxPrice; })), [allPins, maxPrice]);
   useEffect(() => { api(`/public/comps?slug=${encodeURIComponent(slug)}`).then((r) => setCompsList(r.listings)).catch(() => setCompsList([])); }, [slug]);
 
   useEffect(() => {
@@ -113,12 +117,14 @@ export function BuyerListing({ slug }: { slug: string }) {
         {mapPins.length > 0 && (
           <section aria-label="Homes on the map" className="flex flex-col gap-2" data-testid="homes-map">
             <div className="px-1"><p className="text-[11px] tracking-[0.14em] font-semibold text-[#8A6D33]">NEARBY HOMES</p><h2 className="text-[21px] font-bold tracking-tight">Homes on the map</h2></div>
-            <PinMap listings={mapPins} sampleNote={sample ? 'SAMPLE DATA · demo neighbours' : undefined}
+            <PinMap onReady={(m) => { pinMapRef.current = m; }} listings={mapPins} sampleNote={sample ? 'SAMPLE DATA · demo neighbours' : undefined}
               onView={(p) => { if (p.sample) setPinMsg('This is a sample neighbour listing, there is no page behind it.'); else if (p.current) window.scrollTo({ top: 0, behavior: 'smooth' }); else window.location.href = `?l=${encodeURIComponent(p.slug)}${sample ? '&sample=1' : ''}`; }}
               onRequest={(p) => { const wa = p.whatsapp || l.whatsapp; if (p.sample) setPinMsg('Sample listing: nothing is sent.'); else if (!wa) setPinMsg('This agent has not added a WhatsApp number. Use the form below.'); else window.open(`https://wa.me/${wa.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi, I would like more information about "${p.title}"${p.price ? ` (${p.price})` : ''}.`)}`, '_blank', 'noopener'); }} />
+            <CommandMap getMap={() => pinMapRef.current} pins={allPins} maxPrice={maxPrice} setMaxPrice={setMaxPrice} onSelect={() => {}} />
             {pinMsg && <p className="px-1 text-[12.5px] text-[#6E6E73]" data-testid="pin-msg">{pinMsg}</p>}
           </section>
         )}
+        {data && data.photos.length > 0 && <RoomExplorer photos={data.photos} />}
         <section aria-label="Property location map" className="relative w-full h-[calc(100dvh-9rem)] min-h-[440px] max-h-[820px] rounded-3xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.08)] bg-[#EAE5DA]">
           {listing ? <OsmMap listing={listing} testPin={false} onOpenRooms={() => data.photos.length ? setTour(true) : alert('The agent has not added room photos yet.')} /> : <div className="p-6 text-sm">The agent has not set the map location yet.</div>}
         </section>

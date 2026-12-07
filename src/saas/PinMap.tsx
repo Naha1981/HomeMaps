@@ -25,9 +25,9 @@ function ensureCss() {
   document.head.appendChild(s);
 }
 
-interface Props { listings: PinListing[]; onView: (l: PinListing) => void; onRequest: (l: PinListing) => void; sampleNote?: string; heightClass?: string; viewLabel?: string }
+interface Props { listings: PinListing[]; onView: (l: PinListing) => void; onRequest: (l: PinListing) => void; sampleNote?: string; heightClass?: string; viewLabel?: string; onReady?: (m: maplibregl.Map) => void }
 
-export function PinMap({ listings, onView, onRequest, sampleNote, heightClass = 'h-[480px]', viewLabel = 'VIEW LISTING' }: Props) {
+export function PinMap({ listings, onView, onRequest, sampleNote, heightClass = 'h-[480px]', viewLabel = 'VIEW LISTING', onReady }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markers = useRef<maplibregl.Marker[]>([]);
@@ -44,7 +44,7 @@ export function PinMap({ listings, onView, onRequest, sampleNote, heightClass = 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('load', () => setReady(true));
     map.on('click', () => setSel(null));
-    mapRef.current = map;
+    mapRef.current = map; onReady?.(map);
     return () => { map.remove(); mapRef.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
