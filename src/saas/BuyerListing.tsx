@@ -144,7 +144,7 @@ export function BuyerListing({ slug }: { slug: string }) {
               <h2 className="text-[21px] font-bold tracking-tight">Explore this location by command</h2>
               <p className="text-[13px] text-[#6E6E73] mt-1">Ask for nearby schools, routes, property comparisons or an aerial trip to another place. Your commands control the map above.</p>
             </div>
-            <CommandMap getMap={() => propertyMapRef.current} pins={allPins} maxPrice={maxPrice} setMaxPrice={setMaxPrice} onSelect={() => {}} />
+            <CommandMap getMap={() => propertyMapRef.current} getListingsMap={() => pinMapRef.current} pins={allPins} photos={data.photos} maxPrice={maxPrice} setMaxPrice={setMaxPrice} onSelect={() => {}} />
           </section>
         )}
         {l.description && <section className="bg-white rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4 text-sm leading-relaxed whitespace-pre-line">{l.description}</section>}
