@@ -1,33 +1,81 @@
-# 3D Neighborhood Relocation Matcher
+# HomeMaps / Property Vision
 
-## Overview
-The 3D Neighborhood Relocation Matcher is an interactive home discovery application that pairs relocating buyers with candidate neighborhoods and properties through dual-commute optimization, neighborhood vibe profiling, 15-minute walkability radii, and cinematic 3D realtor tours. The demo showcases Google AI Studio integration with Google Maps Platform by pairing Photorealistic 3D cityscapes, interactive 3D markers, and live Places API queries with Gemini 3.8 and Gemini TTS to generate personalized realtor summaries and voice pitches for each prospective home.
+HomeMaps is NahaLabs' property discovery, visual exploration and lead-conversion application. It combines an agent listing workspace with a no-sign-in buyer experience, map-based exploration, room-photo tours and A2UI-rendered property assistants.
 
-## Google Maps Platform Products & Features
-- Maps JavaScript API
-- Photorealistic 3D Maps
-- 3D Interactive Markers
-- 3D Camera Controls and Animations
-- Places API
-- Places Library, Maps JavaScript API
-- Place Autocomplete
-- Places Nearby Search
-- Place Review Summaries
-- Geocoding API
+## Product surfaces
 
-## Map-First & Collapsible UI Architecture
-- **Persistent Map Viewport**: Google Maps Photorealistic 3D element and 2D Satellite fallback are prioritized as the dominant visual canvas across Mobile, Tablet, and Desktop.
-- **Collapsible Panes & Sheets**:
-  - **Desktop/Tablet**: Collapsible right sidebar with slide handle that smoothly transitions to a 56px slim icon rail or 100% full-bleed map.
-  - **Mobile Portrait**: Full-bleed map (`inset-0`) paired with a lightweight bottom sheet (64px peek state, 55vh expanded, or hidden).
-  - **Mobile Landscape**: Landscape-aware compact drawer that preserves vertical map aspect ratios.
-  - **Mobile Discovery Density**: Swipe discovery cards adaptively collapse detailed criteria breakdowns on mobile into clean, concise summaries with one-tap expandable details.
-- **One-Click Zen Mode**: Master toggle to declutter all floating cards and HUD overlays with a discreet floating restore button.
-- **Dynamic Resize Resilience**: `ResizeObserver` listener automatically triggers Google Maps canvas reflow and re-centering during container transitions.
-- **Orientation & Viewport Safety**: Dialogs ([MatchedModal.tsx](file:///Users/moreirac/Downloads/relocation-matcher/src/components/MatchedModal.tsx), [ApiKeyModal.tsx](file:///Users/moreirac/Downloads/relocation-matcher/src/components/ApiKeyModal.tsx)) feature dynamic viewport bounds (`max-h-[90dvh] overflow-y-auto`) ensuring all interactive CTAs remain accessible in horizontal mode.
+- **Buyer listing:** open a published listing with `/?l=<listing-slug>`. Buyers can inspect the listing, browse its uploaded photos, explore the property's map and nearby homes, view neighbourhood information, save a shortlist, use the property assistants and request contact or a viewing.
+- **Agent workspace:** open `/?view=agent`. Agents can register or sign in, manage listings, add room photographs, classify rooms, create estimated depth effects, create a cinematic video, share a buyer link and inspect visitor/lead activity.
+- **Map demo:** the root route opens the original map exploration demo.
 
-## Terms of Service
-This demo uses Google Maps Platform APIs and is subject to the [Google Maps Platform Terms of Service](https://cloud.google.com/maps-platform/terms/).
+## Current technical architecture
 
-## Disclaimer & Support
-*This applet is a demonstration to showcase what can be built using Google Maps Platform and Google AI Studio. It is provided as-is for educational and demonstration purposes only and does not come with a Service Level Agreement (SLA) or official support.*
+- React 19, TypeScript and Vite.
+- Cloudflare Pages Functions for the API and Cloudflare D1 for application data.
+- MapLibre GL for the property and nearby-listing maps.
+- OpenFreeMap vector tiles, OpenStreetMap-derived data, Overpass, Nominatim and OSRM for map/place workflows.
+- Optional EOX Sentinel-2 cloudless imagery as a regional satellite layer. This is not high-resolution property imagery and is not a substitute for current aerial photography.
+- Google A2UI React renderer and web-core message processor for constrained, data-driven assistant interfaces. The current application renderer imports the A2UI `v0_8` React entry point.
+- Cloudflare Workers AI, when the `AI` binding is available, with deterministic rule parsing as a fallback for supported map and room commands.
+- Three.js-based depth/photo viewing utilities and browser-side photo processing.
+
+## Buyer functionality
+
+- Published listing details, agent contact and consent-based lead capture.
+- Room-classified agent photographs and a cinematic photo tour.
+- A depth-based look-around effect for photographs where depth data exists. This is an estimated single-image effect, **not** a verified 3D room reconstruction.
+- A multi-listing satellite map with listing pins and cards.
+- A primary property map with building-footprint snapping when suitable map data is available.
+- Conversational map commands for place lookup, nearby amenities, routes, price filtering, property comparison, viewing and affordability actions.
+- A2UI-generated results and forms from a fixed component/action catalogue.
+- Neighbourhood summaries, saved shortlist and six property assistants: PropertyBot, ValuationBot, FinanceBot, LocationBot, ViewingBot and SalesBot.
+- WhatsApp click-to-chat for enquiries and viewing requests.
+
+## Agent functionality
+
+- Account registration, login and recovery-code reset.
+- Listing creation and editing, location lookup, listing status and publication.
+- Photo upload, AI-assisted room classification and agent correction of room labels.
+- Browser-side depth estimation and MP4 tour creation.
+- Shareable buyer links and visitor/lead activity.
+
+## Important product truth and data rules
+
+- Room-photo similarity groups are heuristic groupings; they do not establish camera position or guarantee that two photographs show different corners.
+- A single photograph cannot reveal a real, unphotographed viewpoint.
+- Depth effects and virtual staging must be labelled as generated/estimated rather than actual property evidence.
+- Neighbourhood data from OpenStreetMap can be incomplete or out of date. Display its source and avoid treating missing records as proof that a service does not exist.
+- Valuation and affordability outputs are estimates from supplied listing/comparable data and calculator assumptions, not professional appraisals, mortgage approvals or financial advice.
+- Buyer identity/contact details must only be shared with the agent after the buyer's explicit consent.
+
+## Local development
+
+Requirements: Node.js 22 or newer and npm.
+
+```bash
+npm ci
+npm run dev
+```
+
+The development server runs through `tsx server.ts`.
+
+## Validation
+
+```bash
+npm run lint
+npm run build
+npx tsx tests/living-interface.test.ts
+node public/bond/tests/test.cjs
+```
+
+## Deployment notes
+
+- The Cloudflare Pages project uses `wrangler.toml`, Pages Functions under `functions/api` and a D1 binding named `DB`.
+- Configure the real D1 database ID in deployment settings; the committed `wrangler.toml` contains a placeholder and is not deploy-ready as-is.
+- Bind Cloudflare Workers AI as `AI` to enable model-assisted intent parsing. Rule-based parsing remains available for the supported command patterns.
+- Set only the external API credentials required by the routes and map experience that you enable. Never commit production secrets.
+- Yoco checkout/subscription billing and automated WhatsApp Business API notifications are not documented as implemented capabilities in this branch; treat them as future commercial work until integrated and tested.
+
+## Licensing and attribution
+
+Review the upstream terms and attribution requirements for each map tile, geographic data, imagery, AI model and library used by the deployment. In particular, follow OpenStreetMap/ODbL attribution and the configured imagery provider's attribution terms.

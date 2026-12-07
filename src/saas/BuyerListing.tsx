@@ -63,7 +63,9 @@ export function BuyerListing({ slug }: { slug: string }) {
   const [pins, setPins] = useState<PinListing[] | null>(null); const [pinMsg, setPinMsg] = useState('');
   useEffect(() => { api(`/public/pins?slug=${encodeURIComponent(slug)}`).then((r) => setPins(r.pins.map((p: any) => ({ ...p, status: asStatus(p.status) })))).catch(() => setPins([])); }, [slug]);
   const allPins = useMemo(() => [...(pins || []), ...(sample ? SAMPLE_PINS : [])], [pins, sample]);
-  const [maxPrice, setMaxPrice] = useState<number | null>(null); const pinMapRef = useRef<any>(null);
+  const [maxPrice, setMaxPrice] = useState<number | null>(null);
+  const pinMapRef = useRef<any>(null);
+  const propertyMapRef = useRef<any>(null);
   const mapPins = useMemo(() => (maxPrice == null ? allPins : allPins.filter((p) => { const v = priceNum(p.price); return v !== null && v <= maxPrice; })), [allPins, maxPrice]);
   useEffect(() => { api(`/public/comps?slug=${encodeURIComponent(slug)}`).then((r) => setCompsList(r.listings)).catch(() => setCompsList([])); }, [slug]);
 
@@ -120,14 +122,31 @@ export function BuyerListing({ slug }: { slug: string }) {
             <PinMap onReady={(m) => { pinMapRef.current = m; }} listings={mapPins} sampleNote={sample ? 'SAMPLE DATA · demo neighbours' : undefined}
               onView={(p) => { if (p.sample) setPinMsg('This is a sample neighbour listing, there is no page behind it.'); else if (p.current) window.scrollTo({ top: 0, behavior: 'smooth' }); else window.location.href = `?l=${encodeURIComponent(p.slug)}${sample ? '&sample=1' : ''}`; }}
               onRequest={(p) => { const wa = p.whatsapp || l.whatsapp; if (p.sample) setPinMsg('Sample listing: nothing is sent.'); else if (!wa) setPinMsg('This agent has not added a WhatsApp number. Use the form below.'); else window.open(`https://wa.me/${wa.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi, I would like more information about "${p.title}"${p.price ? ` (${p.price})` : ''}.`)}`, '_blank', 'noopener'); }} />
-            <CommandMap getMap={() => pinMapRef.current} pins={allPins} maxPrice={maxPrice} setMaxPrice={setMaxPrice} onSelect={() => {}} />
             {pinMsg && <p className="px-1 text-[12.5px] text-[#6E6E73]" data-testid="pin-msg">{pinMsg}</p>}
           </section>
         )}
         {data && data.photos.length > 0 && <RoomExplorer photos={data.photos} />}
-        <section aria-label="Property location map" className="relative w-full h-[calc(100dvh-9rem)] min-h-[440px] max-h-[820px] rounded-3xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.08)] bg-[#EAE5DA]">
-          {listing ? <OsmMap listing={listing} testPin={false} onOpenRooms={() => data.photos.length ? setTour(true) : alert('The agent has not added room photos yet.')} /> : <div className="p-6 text-sm">The agent has not set the map location yet.</div>}
+        <section aria-label="Property location map" className="relative w-full h-[calc(100dvh-9rem)] min-h-[440px] max-h-[820px] rounded-3xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,0.08)] bg-[#EAE5DA]" data-testid="primary-property-map">
+          {listing ? (
+            <OsmMap
+              listing={listing}
+              testPin={false}
+              onOpenRooms={() => data.photos.length ? setTour(true) : alert('The agent has not added room photos yet.')}
+              onMapReady={(map) => { propertyMapRef.current = map; }}
+              showCommandUI={false}
+            />
+          ) : <div className="p-6 text-sm">The agent has not set the map location yet.</div>}
         </section>
+        {listing && (
+          <section aria-label="AI property map assistant" className="bg-white rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4 space-y-2" data-testid="primary-map-assistant">
+            <div>
+              <p className="text-[11px] tracking-[0.14em] font-semibold text-[#8A6D33]">ASK THE PROPERTY MAP</p>
+              <h2 className="text-[21px] font-bold tracking-tight">Explore this location by command</h2>
+              <p className="text-[13px] text-[#6E6E73] mt-1">Ask for nearby schools, routes, property comparisons or an aerial trip to another place. Your commands control the map above.</p>
+            </div>
+            <CommandMap getMap={() => propertyMapRef.current} getListingsMap={() => pinMapRef.current} pins={allPins} photos={data.photos} maxPrice={maxPrice} setMaxPrice={setMaxPrice} onSelect={() => {}} />
+          </section>
+        )}
         {l.description && <section className="bg-white rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4 text-sm leading-relaxed whitespace-pre-line">{l.description}</section>}
         <Neighbourhood nb={nb} hasCoords={l.lat != null && l.lng != null} />
         <LivingInterface l={l} slug={slug} nb={nb} sl={sl} compsList={compsList} getEventsSummary={() => (listing ? buildAgentSummary(computeIntent(getEvents()), listing.reference) : '')} />

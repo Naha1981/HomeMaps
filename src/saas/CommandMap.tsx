@@ -9,6 +9,7 @@ import { api } from './api';
 import { A2Host, A2Handle, T, Col, CardC, Btn, Field, Choice, comps, begin, data, setp } from './a2ui';
 import { finance, rand as rnd, parsePrice } from './bots';
 import { PinListing } from './samplePins';
+import { ROOM_LABEL, type RoomPhoto } from './RoomExplorer';
 
 export const priceNum = (s: string) => { const n = parseInt(String(s || '').replace(/[^\d]/g, ''), 10); return Number.isFinite(n) ? n : null; };
 const rand = (n: number) => 'R ' + Math.round(n).toLocaleString('en-ZA').replace(/,/g, ' ');
@@ -18,9 +19,17 @@ const S = 'cmd';
 const CHIPS = ['What would I pay monthly?', 'Book a viewing', 'Fly me to Sandton', 'Schools within 5km', 'Properties below R2m', 'Compare with nearby', 'Route to nearest shops'];
 const CAT_LABEL: Record<string, string> = { schools: 'Schools', shops: 'Shops', hospitals: 'Hospitals and clinics', pharmacies: 'Pharmacies', restaurants: 'Restaurants and cafes', parks: 'Parks', transport: 'Transport', police: 'Police' };
 
-interface Props { getMap: () => maplibregl.Map | null; pins: PinListing[]; maxPrice: number | null; setMaxPrice: (n: number | null) => void; onSelect: (slug: string) => void }
+interface Props {
+  getMap: () => maplibregl.Map | null;
+  getListingsMap?: () => maplibregl.Map | null;
+  pins: PinListing[];
+  photos?: RoomPhoto[];
+  maxPrice: number | null;
+  setMaxPrice: (n: number | null) => void;
+  onSelect: (slug: string) => void;
+}
 
-export function CommandMap({ getMap, pins, maxPrice, setMaxPrice, onSelect }: Props) {
+export function CommandMap({ getMap, getListingsMap, pins, photos = [], maxPrice, setMaxPrice, onSelect }: Props) {
   const host = useRef<A2Handle>(null);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [via, setVia] = useState('');
   const [listening, setListening] = useState(false);
@@ -45,6 +54,35 @@ export function CommandMap({ getMap, pins, maxPrice, setMaxPrice, onSelect }: Pr
 
   const exec = async (a: any) => {
     const map = getMap(); if (!map) return;
+    if (a.action === 'showRoomPhotos' || a.action === 'compareRooms') {
+      const room = String(a.room || '');
+      const label = ROOM_LABEL[room] || 'Room';
+      const items = photos.filter((photo) => photo.room === room);
+      if (!items.length) {
+        panel(`No ${label.toLowerCase()} photos`, [`The agent has not uploaded a photo classified as ${label.toLowerCase()}.`, `Rooms with uploaded photos: ${Array.from(new Set(photos.map((photo) => photo.room).filter(Boolean))).map((key) => ROOM_LABEL[String(key)] || String(key)).join(', ') || 'none'}.`]);
+        return;
+      }
+      const comparing = a.action === 'compareRooms';
+      const ids = ['room-title', 'room-intro', ...items.flatMap((_, i) => [`room-image-${i}`, `room-caption-${i}`]), 'room-note', 'room-clear'];
+      const image = (id: string, url: string) => ({ id, component: { Image: { url: { literalString: url }, usageHint: 'mediumFeature', fit: 'cover' } } });
+      const components = [
+        Col('root', ids),
+        T('room-title', comparing ? `Reviewing ${label.toLowerCase()} photos` : `${label}: ${items.length} photo${items.length === 1 ? '' : 's'}`, 'h4'),
+        T('room-intro', comparing
+          ? `Review all ${items.length} agent-uploaded photos together. This is a photo comparison, not a verified camera-position comparison.`
+          : `Showing the actual ${items.length} photo${items.length === 1 ? '' : 's'} uploaded and classified as ${label.toLowerCase()}.`),
+        ...items.flatMap((photo, i) => [
+          image(`room-image-${i}`, `/api/public/photo?id=${encodeURIComponent(photo.id)}`),
+          T(`room-caption-${i}`, `${label} · Photo ${i + 1} of ${items.length} · Agent-uploaded${photo.room_src === 'ai-objects' ? ' · AI classified' : photo.room_src === 'agent-named' ? ' · Agent named' : ''}${photo.room_conf && photo.room_conf < 1 ? ` · ${Math.round(photo.room_conf * 100)}% classification confidence` : ''}`)
+        ]),
+        T('room-note', 'These are real listing photos. Similar-looking photos do not prove different camera positions, and a single photo cannot reveal a new corner.'),
+        T('room-clear-label', 'Clear'),
+        Btn('room-clear', 'room-clear-label', 'clear', false)
+      ];
+      host.current?.reset();
+      host.current?.apply([comps(S, components), begin(S, 'root')]);
+      return;
+    }
     if (a.action === 'calculateAffordability' || a.action === 'scheduleViewing') {
       const cur = pins.find((p) => p.current && !p.sample); if (!cur) { panel('No home selected', ['Open a listing first.']); return; }
       const aff = a.action === 'calculateAffordability';
@@ -90,13 +128,23 @@ export function CommandMap({ getMap, pins, maxPrice, setMaxPrice, onSelect }: Pr
       const sale = c.map((x) => x.p).filter((p) => priceNum(p.price) && p.size);
       const rows = c.map(({ p, d }) => { const v = priceNum(p.price); return [`${p.title}${p.sample ? ' (sample)' : ''}`, `${p.price || 'No price'}  ·  ${STATUS_L[p.status]}`, [p.beds && p.beds + ' beds', p.baths && p.baths + ' baths', p.size && p.size + ' m²'].filter(Boolean).join(' / '), v && p.size ? `${rand(v / p.size)} per m²` : 'Price per m² not available', km(d) + ' away']; });
       c.forEach(({ p }) => { /* keep pins in view */ void p; });
-      const b = new maplibregl.LngLatBounds([lo, la], [lo, la]); c.forEach(({ p }) => b.extend([p.lng, p.lat])); map.fitBounds(b, { padding: 60, maxZoom: 18, duration: 1000 });
+      const listingsMap = getListingsMap?.();
+      if (listingsMap && c.length) {
+        const b = new maplibregl.LngLatBounds([lo, la], [lo, la]);
+        c.forEach(({ p }) => b.extend([p.lng, p.lat]));
+        listingsMap.fitBounds(b, { padding: 60, maxZoom: 18, duration: 1000 });
+      }
       panel(`Comparing ${c.length} homes near you`, [sale.length ? 'Figures come from the agent listings. Sample homes are made-up demo data.' : 'Some homes have no price or size, so those figures are blank.'], rows); return;
     }
   };
 
   const run = async (t: string) => {
-    t = t.trim(); if (!t || busy) return; setBusy(true); setVia('');
+    t = t.trim(); if (!t || busy) return;
+    if (!getMap()) {
+      panel('Map is still loading', ['The property map is not ready yet. Try the command again once the map has finished loading.']);
+      return;
+    }
+    setBusy(true); setVia('');
     try {
       const a = await api('/public/mapcmd', 'POST', { text: t });
       if (!a.ok) { panel('Try one of these', [a.message]); setVia(a.via); return; }
@@ -138,7 +186,7 @@ export function CommandMap({ getMap, pins, maxPrice, setMaxPrice, onSelect }: Pr
         {CHIPS.map((c) => <button key={c} type="button" data-testid="cmd-chip" onClick={() => { setText(c); run(c); }} className="shrink-0 rounded-full bg-white shadow-[0_1px_6px_rgba(0,0,0,0.1)] text-[#1D1D1F] text-[12.5px] font-medium px-3.5 py-2">{c}</button>)}
       </div>
       {busy && <p className="px-1 text-[12.5px] text-[#6E6E73]">Working on it...</p>}
-      {via && <p className="px-1 text-[10.5px] text-[#86868B]" data-testid="cmd-via">{via === 'ai' ? 'Command read by a free AI model (Cloudflare Workers AI). It can only pick from 6 fixed map actions.' : 'Command read by the built-in rule parser (the AI model was unavailable or unsure).'}</p>}
+      {via && <p className="px-1 text-[10.5px] text-[#86868B]" data-testid="cmd-via">{via === 'ai' ? 'Command interpreted by Cloudflare Workers AI. It can only choose from the approved property-map actions.' : 'Command read by the built-in rule parser (the AI model was unavailable or unsure).'}</p>}
       <div data-testid="cmd-panel" className="a2ui-host"><A2Host ref={host} surfaceId={S} onAction={onAction} /></div>
     </div>
   );

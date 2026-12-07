@@ -1,0 +1,44 @@
+name: HomeMaps CI
+
+on:
+  pull_request:
+    branches:
+      - property-vision-combined
+      - main
+  push:
+    branches:
+      - property-vision-combined
+      - main
+      - feature/property-map-command-integration
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Typecheck, build and regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Production build
+        run: npm run build
+
+      - name: Property assistant and A2UI regression tests
+        run: npx tsx tests/living-interface.test.ts
+
+      - name: Bond calculator regression tests
+        run: node public/bond/tests/test.cjs

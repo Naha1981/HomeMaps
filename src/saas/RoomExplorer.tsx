@@ -32,12 +32,12 @@ export function RoomExplorer({ photos }: { photos: RoomPhoto[] }) {
   const host = useRef<A2Handle>(null);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [via, setVia] = useState('');
   const rooms = Array.from(new Set(photos.map((p) => p.room).filter((r): r is string => !!r && r !== 'other')));
-  const caption = (p: RoomPhoto, i: number, n: number, vg?: number, vn?: number) => `${ROOM_LABEL[p.room || 'other']}, photo ${i + 1} of ${n}${vn && vn > 1 ? `, viewpoint ${String.fromCharCode(65 + (vg || 0))} of ${vn}` : ''}. Real photo uploaded by the agent (${SRC[p.room_src || 'unsorted']}${p.room_conf && p.room_conf < 1 ? ', ' + Math.round(p.room_conf * 100) + '% sure' : ''}).`;
+  const caption = (p: RoomPhoto, i: number, n: number, vg?: number, vn?: number) => `${ROOM_LABEL[p.room || 'other']}, photo ${i + 1} of ${n}${vn && vn > 1 ? `, visual group ${String.fromCharCode(65 + (vg || 0))} of ${vn}` : ''}. Real photo uploaded by the agent (${SRC[p.room_src || 'unsorted']}${p.room_conf && p.room_conf < 1 ? ', ' + Math.round(p.room_conf * 100) + '% sure' : ''}).`;
   const show = (title: string, intro: string, items: { p: RoomPhoto; i: number; n: number; vg?: number; vn?: number }[]) => {
     const ids = ['t', 'in', ...items.flatMap((_, k) => [`im${k}`, `ca${k}`]), 'note', 'clrB'];
     const c = [Col('root', ids), T('t', title, 'h4'), T('in', intro),
       ...items.flatMap(({ p, i, n, vg, vn }, k) => [img(`im${k}`, `/api/public/photo?id=${p.id}`), T(`ca${k}`, caption(p, i, n, vg, vn))]),
-      T('note', items.some((x) => x.vn && x.vn > 1) ? 'Viewpoints are grouped by how the photos look (similar framing), not by measured camera position. One photo cannot show a new corner. Nothing here is generated.' : 'One photo cannot show a new corner, so you only see angles the agent actually shot. Nothing here is generated.'), T('clrL', 'Clear'), Btn('clrB', 'clrL', 'clear', false)];
+      T('note', items.some((x) => x.vn && x.vn > 1) ? 'Visual groups are based on thumbnail similarity, not measured camera positions. A group is not proof of a different corner or viewpoint. One photo cannot reveal a new corner. Nothing here is generated.' : 'One photo cannot show a new corner, so you only see angles the agent actually shot. Nothing here is generated.'), T('clrL', 'Clear'), Btn('clrB', 'clrL', 'clear', false)];
     host.current?.reset(); host.current?.apply([comps(S, c), begin(S, 'root')]);
   };
   const forRoom = async (r: string) => { const l = photos.filter((p) => p.room === r); const sg = l.length > 1 ? groupByView(await Promise.all(l.map((p) => sigOf(`/api/public/photo?id=${p.id}`)))) : l.map(() => 0); const vn = new Set(sg).size; const o = l.map((p, i) => ({ p, i, n: l.length, vg: sg[i], vn })); return o.sort((a, b) => (a.vg ?? 0) - (b.vg ?? 0) || a.i - b.i); };
@@ -55,7 +55,7 @@ export function RoomExplorer({ photos }: { photos: RoomPhoto[] }) {
         const items = await forRoom(a.room);
         if (!items.length) { show(`No ${ROOM_LABEL[a.room].toLowerCase()} photos`, `The agent has not uploaded a photo that was sorted as ${ROOM_LABEL[a.room].toLowerCase()}. Available: ${rooms.map((r) => ROOM_LABEL[r]).join(', ') || 'none'}.`, []); return; }
         if (a.action === 'compareRooms') show(`Comparing ${ROOM_LABEL[a.room].toLowerCase()} photos`, items.length < 2 ? `Only one ${ROOM_LABEL[a.room].toLowerCase()} photo exists, so there is nothing to compare yet.` : `${items.length} real photos, one under the other.`, items);
-        else show(`${ROOM_LABEL[a.room]}: ${items.length} photo${items.length > 1 ? 's' : ''}`, items.length > 1 ? 'Every angle the agent uploaded for this room.' : 'The agent uploaded one photo of this room.', items);
+        else show(`${ROOM_LABEL[a.room]}: ${items.length} photo${items.length > 1 ? 's' : ''}`, items.length > 1 ? 'These are the photos the agent uploaded for this room. They may show different views, but their camera positions have not been verified.' : 'The agent uploaded one photo of this room. It cannot reveal views the agent did not photograph.', items);
       } else if (a.ok) show('That is a map command', ['Use the map box above for places, routes and prices.'].join(' '), []);
       else show('Try one of these', `Ask for a room: ${rooms.map((r) => ROOM_LABEL[r].toLowerCase()).join(', ') || 'no rooms sorted yet'}.`, []);
     } catch { show('That did not work', 'Please try again in a moment.', []); } finally { setBusy(false); }
