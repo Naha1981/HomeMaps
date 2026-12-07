@@ -1,4 +1,6 @@
+import { demoApi, isDemo } from './demo';
 export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  if (isDemo() && !path.startsWith('/public/')) return demoApi(path, method, body) as Promise<T>;
   const res = await fetch('/api' + path, {
     method,
     credentials: 'same-origin',

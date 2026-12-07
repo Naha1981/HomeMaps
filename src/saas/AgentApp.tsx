@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, LogOut, Copy, ArrowLeft, Trash2 } from 'lucide-react';
 import { api, resizePhoto } from './api';
+import { isDemo } from './demo';
 import { estimateDepthPng } from './depth';
 const DepthView = React.lazy(() => import('./DepthView'));
 import { TourStudio } from '../components/TourStudio';
@@ -209,6 +210,7 @@ export function AgentApp() {
   const logout = async () => { await api('/auth/logout', 'POST'); setUser(null); setOpen(null); setLs([]); };
   return (
     <div className="min-h-screen bg-[#0b0f0d] text-[#EFE9DB]">
+      {isDemo() && <div data-testid="demo-banner" className="px-4 py-2 bg-[#C8AE82] text-[#0b0f0d] text-[12.5px] font-semibold text-center">DEMO with sample data. Nothing you do here is saved or sent. <a className="underline" href="?view=agent">Create a real account</a></div>}
       {user === undefined && <p className="p-6">Loading…</p>}
       {user === null && <Auth onDone={setUser} />}
       {user && (
@@ -220,6 +222,12 @@ export function AgentApp() {
           {open ? <Editor id={open} onBack={() => { setOpen(null); refresh(); }} /> : (
             <main className="p-3 max-w-xl mx-auto space-y-3">
               <div className="flex items-center justify-between"><h1 className="text-lg font-semibold">Your listings</h1><button type="button" className={`${gold} inline-flex items-center gap-1.5`} onClick={create}><Plus className="w-4 h-4" />New listing</button></div>
+              <div className="rounded-xl border border-[#355241] p-3 text-[12.5px] space-y-1.5" data-testid="living-interface-agent">
+                <p className="font-semibold text-[#C8AE82]">Living Interface on every buyer page</p>
+                <p className="text-[#c9d3cc]">Each published listing gives buyers neighbourhood information, a saved shortlist and six AI employees:</p>
+                <ul className="text-[#c9d3cc] space-y-0.5"><li>PropertyBot finds matching properties</li><li>ValuationBot gives a valuation estimate</li><li>FinanceBot calculates affordability</li><li>LocationBot analyses the neighbourhood</li><li>ViewingBot coordinates viewings, by WhatsApp to you</li><li>SalesBot qualifies enquiries and sends consented leads to your Leads tab</li></ul>
+                <p className="text-[#9aa89f]">Open a listing, publish it, and share its buyer link.</p>
+              </div>
               {err && <p role="alert" className="text-[13px] text-[#f0c9b0]">{err}</p>}
               {ls.length === 0 && <p className="text-[13px] text-[#9aa89f]">No listings yet. Create one, add photos, set the map location, publish, then share the link with buyers.</p>}
               {ls.map((x) => <button key={x.id} type="button" onClick={() => setOpen(x.id)} className="w-full text-left rounded-xl border border-[#355241] p-3 min-h-[64px]"><div className="font-medium">{x.title}</div><div className="text-[12px] text-[#9aa89f]">{[x.suburb, x.city].filter(Boolean).join(', ') || 'No location yet'} · {x.published ? 'LIVE' : 'DRAFT'}</div></button>)}
