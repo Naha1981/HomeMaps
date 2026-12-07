@@ -339,7 +339,7 @@ export const OsmMap: React.FC<Props> = ({
       </div>
 
       <div className="absolute top-2 left-2 right-16 z-10 pointer-events-none">
-        <span className="inline-block text-[11px] leading-snug px-2 py-1 rounded-lg bg-[#0f1a14]/90 text-[#EFE9DB] border border-[#355241]"><b className="text-[#C8AE82]">FREE MAP (OpenStreetMap + Sentinel-2), not Google.</b> Google photoreal 3D turns on when a Maps key is added. {testPin ? 'TEST PIN: ' : 'PIN: '}{snap}</span>
+        <span className="inline-block text-[11px] leading-snug px-2 py-1 rounded-lg bg-[#0f1a14]/90 text-[#EFE9DB] border border-[#355241]"><b className="text-[#C8AE82]">OPEN MAP DATA (MapLibre + OpenStreetMap).</b> Buildings are map extrusions; the regional Sentinel-2 imagery is not a photorealistic 3D model. {testPin ? 'TEST PIN: ' : 'PIN: '}{snap}</span>
       </div>
 
       {showCommandUI && (
