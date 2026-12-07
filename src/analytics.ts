@@ -132,6 +132,7 @@ export function track(event: HomeAiEvent, props?: EventProps): void {
   };
 
   events.push(record);
+  persistSession(record);
   console.log('[HomeAI event]', record);
   notifyListeners();
 }
@@ -159,4 +160,30 @@ export function resetSession(): void {
     }
   }
   notifyListeners();
+}
+
+// Demo-only persistence: sessions are stored in THIS browser's localStorage so the agent view can list them.
+// This is not a database. A real agent dashboard needs server storage and a login.
+const STORE_KEY = 'homeai_sessions_v1';
+export function readStoredSessions(): Record<string, TrackedEvent[]> {
+  try {
+    return JSON.parse(window.localStorage.getItem(STORE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+function persistSession(record: TrackedEvent): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const all = readStoredSessions();
+    const list = all[record.sid] || [];
+    list.push(record);
+    all[record.sid] = list.slice(-300);
+    const keys = Object.keys(all).sort((a, b) => (all[b].at(-1)?.ts || 0) - (all[a].at(-1)?.ts || 0)).slice(0, 30);
+    const trimmed: Record<string, TrackedEvent[]> = {};
+    for (const k of keys) trimmed[k] = all[k];
+    window.localStorage.setItem(STORE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // storage unavailable or full
+  }
 }

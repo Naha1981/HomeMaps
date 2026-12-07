@@ -79,6 +79,12 @@ export const TourStudio: React.FC<{ title: string; onClose: () => void }> = ({ t
       });
       rec.stop(); await done;
       const blob = new Blob(chunks, { type: rec.mimeType || 'video/webm' });
+      try {
+        const k = 'homeai_tours_v1';
+        const all = JSON.parse(localStorage.getItem(k) || '[]');
+        all.unshift({ id: Date.now(), ts: Date.now(), title, rooms: rooms.map((r) => r.name), bytes: blob.size, type: blob.type });
+        localStorage.setItem(k, JSON.stringify(all.slice(0, 30)));
+      } catch { /* ignore */ }
       setVideo({ url: URL.createObjectURL(blob), type: blob.type, bytes: blob.size });
       setProgress(null);
     } catch (e: any) {

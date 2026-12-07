@@ -14,11 +14,9 @@ import {
 } from './listingData';
 import { track } from './analytics';
 import { getGoogleMapsApiKey } from './utils';
-import { BuyerIntentPanel } from './components/BuyerIntentPanel';
 import { PropertyLocationMap } from './components/PropertyLocationMap';
 import { OsmMap } from './components/OsmMap';
 import { RoomsOverlay } from './components/RoomsOverlay';
-import { TourStudio } from './components/TourStudio';
 import { buildAgentSummary, computeIntent } from './intentScore';
 import { getEvents } from './analytics';
 
@@ -40,7 +38,6 @@ export default function App() {
     publicLocationPrecision: 'exact',
   });
   const [roomsOpen, setRoomsOpen] = useState<boolean>(false);
-  const [studioOpen, setStudioOpen] = useState<boolean>(false);
   const [consent, setConsent] = useState<boolean>(false);
   const [isDemoControlsOpen, setIsDemoControlsOpen] = useState<boolean>(false);
   const [vibeText, setVibeText] = useState<string | null>(null);
@@ -210,10 +207,6 @@ export default function App() {
                 No name, number or location is collected here. Off by default.
               </span>
             </label>
-
-            <button type="button" onClick={() => setStudioOpen(true)} className="w-full min-h-[44px] mb-2 px-4 py-2.5 rounded-xl border border-[#C4A052]/70 bg-[#FAF8F4] text-[#163A2E] font-semibold text-sm">
-              Create Virtual Tour (agent tool)
-            </button>
 
             <a
               href={askWhatsAppUrl}
@@ -426,11 +419,10 @@ export default function App() {
           </section>
 
           {/* 5. Buyer Intent Demo Agent Panel (gated strictly on listing.isDemo === true) */}
-          {listing.isDemo === true && <BuyerIntentPanel listingRef={listing.reference} consent={consent} />}
+          
         </div>
       </main>
 
-      {studioOpen && <TourStudio title={`${listing.title}, ${listing.suburb}`} onClose={() => setStudioOpen(false)} />}
       {roomsOpen && <RoomsOverlay onClose={() => setRoomsOpen(false)} />}
 
       {streetViewAllowed && isStreetViewOpen && (
