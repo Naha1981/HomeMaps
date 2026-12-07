@@ -9,7 +9,7 @@ import { api } from './api';
 import { A2Host, A2Handle, T, Col, CardC, Btn, Field, Choice, comps, begin, data, setp } from './a2ui';
 import { finance, rand as rnd, parsePrice } from './bots';
 import { PinListing } from './samplePins';
-import { ROOM_LABEL, RoomPhoto } from './RoomExplorer';
+import { ROOM_LABEL, type RoomPhoto } from './RoomExplorer';
 
 export const priceNum = (s: string) => { const n = parseInt(String(s || '').replace(/[^\d]/g, ''), 10); return Number.isFinite(n) ? n : null; };
 const rand = (n: number) => 'R ' + Math.round(n).toLocaleString('en-ZA').replace(/,/g, ' ');
