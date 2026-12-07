@@ -11,6 +11,7 @@ import { PinMap } from './PinMap';
 import { CommandMap, priceNum } from './CommandMap';
 import { RoomExplorer } from './RoomExplorer';
 import { SAMPLE_PINS, asStatus, PinListing } from './samplePins';
+import { ThemeToggle } from './ThemeProvider';
 const DepthView = React.lazy(() => import('./DepthView'));
 
 interface Pub { title: string; suburb: string; city: string; price: string; beds: number; baths: number; size: number; lat: number | null; lng: number | null; description: string; whatsapp: string; slug: string }
@@ -108,7 +109,11 @@ export function BuyerListing({ slug }: { slug: string }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] font-sans antialiased">
+    <div className="pv-buyer-app min-h-screen bg-[#F5F5F7] text-[#1D1D1F] font-sans antialiased">
+      <div className="pv-buyer-topbar">
+        <div className="pv-buyer-brand">Property Vision<small>Powered by NahaLabs</small></div>
+        <ThemeToggle />
+      </div>
       <main className="max-w-2xl mx-auto px-3 py-3 sm:px-6 flex flex-col gap-3">
         <section className="bg-white rounded-3xl shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4">
           <h1 className="text-[24px] leading-7 font-bold tracking-tight">{l.title}</h1>
