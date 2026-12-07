@@ -57,6 +57,52 @@ export async function onRequest({ request, env, params }) {
       const o = listingOut(l); delete o.id;
       return json({ listing: o, photos: ph.results });
     }
+    if (path === '/public/comps' && m === 'GET') {
+      const l = await env.DB.prepare('SELECT id, user_id FROM listings WHERE slug = ? AND published = 1').bind(url.searchParams.get('slug') || '').first();
+      if (!l) return bad('not found', 404);
+      const r = await env.DB.prepare('SELECT slug, title, suburb, city, price, beds, baths, size FROM listings WHERE user_id = ? AND published = 1 AND id != ? ORDER BY updated DESC LIMIT 60').bind(l.user_id, l.id).all();
+      return json({ listings: r.results });
+    }
+    if (path === '/public/nearby' && m === 'GET') {
+      const l = await env.DB.prepare('SELECT lat, lng FROM listings WHERE slug = ? AND published = 1').bind(url.searchParams.get('slug') || '').first();
+      if (!l || l.lat == null || l.lng == null) return bad('not found', 404);
+      const la = Number(l.lat).toFixed(4), lo = Number(l.lng).toFixed(4);
+      const ck = new Request(`https://nearby.cache.invalid/${la}/${lo}`);
+      const cache = caches.default;
+      const hit = await cache.match(ck);
+      if (hit) return new Response(hit.body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': 'hit' } });
+      const q = `[out:json][timeout:25];(nwr(around:1500,${la},${lo})[amenity~"^(school|kindergarten|hospital|clinic|doctors|pharmacy|restaurant|cafe|fast_food|police|taxi)$"];nwr(around:1500,${la},${lo})[shop~"^(supermarket|mall|convenience)$"];nwr(around:1500,${la},${lo})[highway=bus_stop];nwr(around:1500,${la},${lo})[railway~"^(station|halt)$"];nwr(around:1500,${la},${lo})[leisure~"^(park|playground)$"];);out tags center 400;`;
+      for (const ep of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter']) {
+        try {
+          const r = await fetch(ep, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'NahaLabsPropertyVision/1.0 (ai-solutions@nahalabs.co.za)', accept: 'application/json' }, body: 'data=' + encodeURIComponent(q) });
+          const t = await r.text();
+          if (!r.ok || t[0] !== '{') continue;
+          const j = JSON.parse(t);
+          const body = JSON.stringify({ lat: Number(l.lat), lng: Number(l.lng), elements: (j.elements || []).map((e) => ({ lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon, tags: Object.fromEntries(['amenity', 'shop', 'highway', 'railway', 'leisure', 'name'].filter((k) => e.tags && e.tags[k]).map((k) => [k, e.tags[k]])) })).filter((e) => e.lat != null) });
+          await cache.put(ck, new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=86400' } }));
+          return new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': 'miss' } });
+        } catch (e) { /* try next */ }
+      }
+      // Fallback: Nominatim bounded searches (OpenStreetMap data, 1 request per second per their policy).
+      try {
+        const els = [];
+        const la0 = Number(l.lat), lo0 = Number(l.lng), dl = 1500 / 111320, dg = dl / Math.cos((la0 * Math.PI) / 180);
+        const vb = [lo0 - dg, la0 + dl, lo0 + dg, la0 - dl].join(',');
+        let okCount = 0;
+        for (const term of ['school', 'clinic', 'pharmacy', 'hospital', 'supermarket', 'restaurant', 'cafe', 'bus stop', 'park', 'police station']) {
+          const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&bounded=1&limit=40&q=${encodeURIComponent(term)}&viewbox=${vb}`, { headers: { 'user-agent': 'NahaLabsPropertyVision/1.0 (ai-solutions@nahalabs.co.za)' } });
+          if (r.ok) { okCount++; for (const x of await r.json()) els.push({ lat: Number(x.lat), lng: Number(x.lon), tags: { [x.category]: x.type, name: x.name || '' } }); }
+          await new Promise((ok) => setTimeout(ok, 1100));
+        }
+        if (okCount >= 8) {
+          const seen = new Set(); const uniq = els.filter((e) => { const k = e.lat + ',' + e.lng + JSON.stringify(e.tags); if (seen.has(k)) return false; seen.add(k); return true; });
+          const body = JSON.stringify({ lat: la0, lng: lo0, elements: uniq, source: 'nominatim' });
+          await cache.put(ck, new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=86400' } }));
+          return new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': 'miss' } });
+        }
+      } catch (e) { /* fall through */ }
+      return bad('neighbourhood data source unavailable', 502);
+    }
     if (path === '/public/photo' && m === 'GET') {
       const wantDepth = url.searchParams.get('depth') === '1';
       const r = await env.DB.prepare(`SELECT p.mime, ${wantDepth ? 'p.depth' : 'p.data'} AS data FROM photos p JOIN listings l ON l.id = p.listing_id WHERE p.id = ? AND l.published = 1`).bind(url.searchParams.get('id') || '').first();

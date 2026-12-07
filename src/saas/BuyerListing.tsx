@@ -5,6 +5,8 @@ import { OsmMap } from '../components/OsmMap';
 import { buildAgentSummary, computeIntent } from '../intentScore';
 import { getEvents, getSessionId, setEventSink, track, TrackedEvent } from '../analytics';
 import { api } from './api';
+import { LivingInterface, Neighbourhood, SaveButton, ShortlistPanel, useNeighbourhood, useShortlist } from './LivingInterface';
+import type { Comp } from './bots';
 const DepthView = React.lazy(() => import('./DepthView'));
 
 interface Pub { title: string; suburb: string; city: string; price: string; beds: number; baths: number; size: number; lat: number | null; lng: number | null; description: string; whatsapp: string; slug: string }
@@ -50,6 +52,10 @@ export function BuyerListing({ slug }: { slug: string }) {
   const [consent, setConsent] = useState(false);
   const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [leadConsent, setLeadConsent] = useState(false); const [sent, setSent] = useState<string | null>(null);
   const queue = useRef<TrackedEvent[]>([]);
+  const sl = useShortlist();
+  const nb = useNeighbourhood(slug, data?.listing.lat ?? null, data?.listing.lng ?? null);
+  const [compsList, setCompsList] = useState<Comp[] | null>(null);
+  useEffect(() => { api(`/public/comps?slug=${encodeURIComponent(slug)}`).then((r) => setCompsList(r.listings)).catch(() => setCompsList([])); }, [slug]);
 
   useEffect(() => {
     api(`/public/listing?slug=${encodeURIComponent(slug)}`).then(setData).catch(() => setErr('This listing is not available.'));
@@ -96,11 +102,14 @@ export function BuyerListing({ slug }: { slug: string }) {
           <h1 className="text-lg font-semibold">{l.title}</h1>
           <p className="text-sm text-[#4B544F]">{[l.suburb, l.city].filter(Boolean).join(' · ')}</p>
           <div className="mt-2 flex items-baseline justify-between"><span className="text-lg font-bold text-[#163A2E]">{l.price}</span><span className="text-xs text-[#4B544F]">{[l.beds ? `${l.beds} bed` : '', l.baths ? `${l.baths} bath` : '', l.size ? `${l.size} m²` : ''].filter(Boolean).join(' · ')}</span></div>
+          <div className="mt-2.5 flex gap-2 items-stretch"><div className="flex-1"><SaveButton l={l} sl={sl} /></div><div className="mt-2.5"><ShortlistPanel sl={sl} /></div></div>
         </section>
         <section aria-label="Property location map" className="relative w-full h-[calc(100dvh-9rem)] min-h-[440px] max-h-[820px] rounded-2xl overflow-hidden border border-[#DED7C9] bg-[#EAE5DA]">
           {listing ? <OsmMap listing={listing} testPin={false} onOpenRooms={() => data.photos.length ? setTour(true) : alert('The agent has not added room photos yet.')} /> : <div className="p-6 text-sm">The agent has not set the map location yet.</div>}
         </section>
         {l.description && <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5 text-sm leading-relaxed whitespace-pre-line">{l.description}</section>}
+        <Neighbourhood nb={nb} hasCoords={l.lat != null && l.lng != null} />
+        <LivingInterface l={l} slug={slug} nb={nb} sl={sl} compsList={compsList} getEventsSummary={() => (listing ? buildAgentSummary(computeIntent(getEvents()), listing.reference) : '')} />
         {hasWa && (
           <section className="bg-[#FDFCF9] border border-[#E3DDD1] rounded-2xl p-3.5">
             <label className="flex items-start gap-2 mb-2.5 text-[12px] leading-snug text-[#3E4641] cursor-pointer">
