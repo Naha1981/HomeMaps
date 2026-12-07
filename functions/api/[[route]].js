@@ -178,6 +178,18 @@ export async function onRequest({ request, env, params }) {
       await env.DB.prepare('INSERT INTO photos (id, listing_id, user_id, name, position, mime, data) VALUES (?,?,?,?,?,?,?)').bind(id, l.id, user.id, str(b.name, 60), c.p + 1, b.mime, bin).run();
       return json({ id });
     }
+    mm = path.match(/^\/photos\/([0-9a-f]+)\/detect$/);
+    if (mm && m === 'POST') {
+      if (!env.AI) return bad('Workers AI not bound', 501);
+      if (await limited(env, request, 'ai', user.id, 40, 864e5)) return bad('Daily free AI limit reached for this account.', 429);
+      const r = await env.DB.prepare('SELECT data FROM photos WHERE id = ? AND user_id = ?').bind(mm[1], user.id).first();
+      if (!r) return bad('not found', 404);
+      try {
+        const out = await env.AI.run('@cf/facebook/detr-resnet-50', { image: [...new Uint8Array(r.data)] });
+        const items = (out || []).filter((o) => o.score > 0.6).map((o) => o.label);
+        return json({ objects: [...new Set(items)].slice(0, 12), model: '@cf/facebook/detr-resnet-50' });
+      } catch (e) { return bad('Workers AI error: ' + String(e.message || e).slice(0, 160), 502); }
+    }
     mm = path.match(/^\/photos\/([0-9a-f]+)\/depth$/);
     if (mm && m === 'GET') {
       const r = await env.DB.prepare('SELECT depth FROM photos WHERE id = ? AND user_id = ?').bind(mm[1], user.id).first();

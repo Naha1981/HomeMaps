@@ -57,6 +57,17 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const [studio, setStudio] = useState(false);
   const [prev, setPrev] = useState<string | null>(null);
+  const suggest = async (pid: string) => {
+    setBusy(true);
+    try {
+      const r = await api(`/photos/${pid}/detect`, 'POST');
+      const o: string[] = r.objects || [];
+      const has = (...k: string[]) => k.some((x) => o.includes(x));
+      const name = has('bed') ? 'Bedroom' : has('toilet', 'sink') && !has('oven', 'refrigerator') ? 'Bathroom' : has('oven', 'refrigerator', 'microwave') ? 'Kitchen' : has('couch', 'tv') ? 'Living room' : has('dining table') ? 'Dining room' : '';
+      setMsg(name ? `AI saw: ${o.join(', ')}. Suggested name: ${name}.` : `AI saw: ${o.join(', ') || 'nothing clear'}. No room name suggested.`);
+      if (name) { await api(`/photos/${pid}`, 'PUT', { name }); await load(); }
+    } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
+  };
   const make3d = async (ids: string[]) => {
     setBusy(true);
     try {
@@ -130,6 +141,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
             <div key={p.id} className="flex items-center gap-2">
               <img src={`/api/photos/${p.id}`} alt="" className="w-16 h-12 object-cover rounded-lg" />
               <input className={`${field} !h-11`} aria-label="Room name" defaultValue={p.name} onBlur={(e) => e.target.value !== p.name && api(`/photos/${p.id}`, 'PUT', { name: e.target.value })} />
+              <button type="button" aria-label="Suggest room name" disabled={busy} onClick={() => suggest(p.id)} className="shrink-0 min-h-[44px] px-2 rounded-lg border border-[#355241] text-[12px]">Name</button>
               <button type="button" data-testid={`make3d-${p.id}`} disabled={busy} onClick={() => (p.has3d ? setPrev(p.id) : make3d([p.id]))} className="shrink-0 min-h-[44px] px-2 rounded-lg border border-[#C8AE82] text-[12px]">{p.has3d ? 'View 3D' : 'Make 3D'}</button>
               <button type="button" aria-label="Delete photo" className="w-11 h-11" onClick={async () => { await api(`/photos/${p.id}`, 'DELETE'); load(); }}><Trash2 className="w-4 h-4 mx-auto" /></button>
             </div>))}
