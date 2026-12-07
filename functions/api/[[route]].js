@@ -28,13 +28,13 @@ async function startSession(env, userId) {
   await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires) VALUES (?,?,?)').bind(await sha(token), userId, Date.now() + 30 * 864e5).run();
   return `pv_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`;
 }
-async function limited(env, req, kind, extra, max, windowMs) {
+async function limited(env, req, kind, extra, max, windowMs, record = true) {
   const ip = req.headers.get('cf-connecting-ip') || 'x';
   const k = kind + ':' + (await sha(ip + '|' + (extra || ''))).slice(0, 24);
   const since = Date.now() - windowMs;
   const r = await env.DB.prepare('SELECT COUNT(*) c FROM attempts WHERE k = ? AND ts > ?').bind(k, since).first();
   if (r.c >= max) return true;
-  await env.DB.prepare('INSERT INTO attempts (k, ts) VALUES (?,?)').bind(k, Date.now()).run();
+  if (record) await env.DB.prepare('INSERT INTO attempts (k, ts) VALUES (?,?)').bind(k, Date.now()).run();
   if (Math.random() < 0.05) await env.DB.prepare('DELETE FROM attempts WHERE ts < ?').bind(Date.now() - 864e5).run();
   return false;
 }
@@ -53,14 +53,15 @@ export async function onRequest({ request, env, params }) {
     if (path === '/public/listing' && m === 'GET') {
       const l = await env.DB.prepare('SELECT * FROM listings WHERE slug = ? AND published = 1').bind(url.searchParams.get('slug') || '').first();
       if (!l) return bad('not found', 404);
-      const ph = await env.DB.prepare('SELECT id, name, position FROM photos WHERE listing_id = ? ORDER BY position').bind(l.id).all();
+      const ph = await env.DB.prepare('SELECT id, name, position, (depth IS NOT NULL) AS has3d FROM photos WHERE listing_id = ? ORDER BY position').bind(l.id).all();
       const o = listingOut(l); delete o.id;
       return json({ listing: o, photos: ph.results });
     }
     if (path === '/public/photo' && m === 'GET') {
-      const r = await env.DB.prepare('SELECT p.mime, p.data FROM photos p JOIN listings l ON l.id = p.listing_id WHERE p.id = ? AND l.published = 1').bind(url.searchParams.get('id') || '').first();
-      if (!r) return bad('not found', 404);
-      return new Response(new Uint8Array(r.data), { headers: { 'content-type': r.mime, 'cache-control': 'public, max-age=300' } });
+      const wantDepth = url.searchParams.get('depth') === '1';
+      const r = await env.DB.prepare(`SELECT p.mime, ${wantDepth ? 'p.depth' : 'p.data'} AS data FROM photos p JOIN listings l ON l.id = p.listing_id WHERE p.id = ? AND l.published = 1`).bind(url.searchParams.get('id') || '').first();
+      if (!r || !r.data) return bad('not found', 404);
+      return new Response(new Uint8Array(r.data), { headers: { 'content-type': wantDepth ? 'image/jpeg' : r.mime, 'cache-control': 'public, max-age=300' } });
     }
     if (path === '/public/event' && m === 'POST') {
       const b = await request.json();
@@ -100,11 +101,11 @@ export async function onRequest({ request, env, params }) {
     if (path === '/auth/login' && m === 'POST') {
       const b = await request.json();
       const em = String(b.email || '').trim().toLowerCase();
-      if (await limited(env, request, 'login', em, 8, 9e5)) return bad('Too many attempts. Wait 15 minutes and try again.', 429);
+      if (await limited(env, request, 'login', em, 8, 9e5, false)) return bad('Too many attempts. Wait 15 minutes and try again.', 429);
       const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(em).first();
       const fake = '00'.repeat(16);
       const h = await pbkdf2(String(b.password || ''), u ? u.salt : fake);
-      if (!u || !safeEq(h, u.pw_hash)) return bad('Wrong email or password.', 401);
+      if (!u || !safeEq(h, u.pw_hash)) { await env.DB.prepare('INSERT INTO attempts (k, ts) VALUES (?,?)').bind('login:' + (await sha((request.headers.get('cf-connecting-ip') || 'x') + '|' + em)).slice(0, 24), Date.now()).run(); return bad('Wrong email or password.', 401); }
       return json({ user: { email: u.email, name: u.name } }, 200, { 'set-cookie': await startSession(env, u.id) });
     }
     if (path === '/auth/reset' && m === 'POST') {
@@ -150,7 +151,7 @@ export async function onRequest({ request, env, params }) {
       const l = await env.DB.prepare('SELECT * FROM listings WHERE id = ? AND user_id = ?').bind(mm[1], user.id).first();
       if (!l) return bad('not found', 404);
       if (m === 'GET') {
-        const ph = await env.DB.prepare('SELECT id, name, position FROM photos WHERE listing_id = ? ORDER BY position').bind(l.id).all();
+        const ph = await env.DB.prepare('SELECT id, name, position, (depth IS NOT NULL) AS has3d FROM photos WHERE listing_id = ? ORDER BY position').bind(l.id).all();
         return json({ listing: listingOut(l), photos: ph.results });
       }
       if (m === 'PUT') {
@@ -176,6 +177,18 @@ export async function onRequest({ request, env, params }) {
       const id = rid();
       await env.DB.prepare('INSERT INTO photos (id, listing_id, user_id, name, position, mime, data) VALUES (?,?,?,?,?,?,?)').bind(id, l.id, user.id, str(b.name, 60), c.p + 1, b.mime, bin).run();
       return json({ id });
+    }
+    mm = path.match(/^\/photos\/([0-9a-f]+)\/depth$/);
+    if (mm && m === 'GET') {
+      const r = await env.DB.prepare('SELECT depth FROM photos WHERE id = ? AND user_id = ?').bind(mm[1], user.id).first();
+      return r && r.depth ? new Response(new Uint8Array(r.depth), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, no-store' } }) : bad('not found', 404);
+    }
+    if (mm && m === 'PUT') {
+      const b = await request.json();
+      const bin = Uint8Array.from(atob(String(b.data || '')), (ch) => ch.charCodeAt(0));
+      if (bin.length > 200000 || bin.length < 100) return bad('Depth map size not accepted.');
+      const r = await env.DB.prepare('UPDATE photos SET depth = ? WHERE id = ? AND user_id = ?').bind(bin, mm[1], user.id).run();
+      return r.meta.changes ? json({ ok: true }) : bad('not found', 404);
     }
     mm = path.match(/^\/photos\/([0-9a-f]+)$/);
     if (mm) {

@@ -5,20 +5,24 @@ import { OsmMap } from '../components/OsmMap';
 import { buildAgentSummary, computeIntent } from '../intentScore';
 import { getEvents, getSessionId, setEventSink, track, TrackedEvent } from '../analytics';
 import { api } from './api';
+const DepthView = React.lazy(() => import('./DepthView'));
 
 interface Pub { title: string; suburb: string; city: string; price: string; beds: number; baths: number; size: number; lat: number | null; lng: number | null; description: string; whatsapp: string; slug: string }
-interface Ph { id: string; name: string; position: number }
+interface Ph { id: string; name: string; position: number; has3d?: number }
 
 function PhotoTour({ photos, onClose }: { photos: Ph[]; onClose: () => void }) {
   const [i, setI] = useState(0);
+  const [d3, setD3] = useState(false);
   const start = useRef(Date.now());
   useEffect(() => { track('rooms_open'); return () => { track('rooms_close'); }; }, []);
   useEffect(() => {
+    if (d3) return;
     const t = setTimeout(() => setI((x) => (x + 1) % photos.length), 3500);
     return () => clearTimeout(t);
-  }, [i, photos.length]);
+  }, [i, photos.length, d3]);
   useEffect(() => { start.current = Date.now(); return () => { track('room_view', { room: `room-${i + 1}`, dwellSeconds: Math.round((Date.now() - start.current) / 1000) }); }; }, [i]);
   const p = photos[i];
+  const can3d = !!p.has3d;
   return (
     <div className="fixed inset-0 z-[80] bg-[#0b0f0d] flex flex-col" role="dialog" aria-label="Photo tour">
       <div className="h-12 shrink-0 flex items-center justify-between px-2 bg-[#0f1a14] border-b border-[#355241] text-[#EFE9DB]">
@@ -26,11 +30,12 @@ function PhotoTour({ photos, onClose }: { photos: Ph[]; onClose: () => void }) {
         <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 flex items-center justify-center"><X className="w-5 h-5" /></button>
       </div>
       <div className="relative flex-1 overflow-hidden">
-        <img key={p.id} src={`/api/public/photo?id=${p.id}`} alt={p.name} className="absolute inset-0 w-full h-full object-cover" style={{ animation: `pvzoom 4.2s ease-out forwards` }} />
+        {d3 && can3d ? <React.Suspense fallback={null}><DepthView key={p.id} photoUrl={`/api/public/photo?id=${p.id}`} depthUrl={`/api/public/photo?id=${p.id}&depth=1`} /></React.Suspense> : <img key={p.id} src={`/api/public/photo?id=${p.id}`} alt={p.name} className="absolute inset-0 w-full h-full object-cover" style={{ animation: `pvzoom 4.2s ease-out forwards` }} />}
+        {can3d && <button type="button" data-testid="toggle3d" onClick={() => { setD3(!d3); track('room_view', { room: 'depth-3d' }); }} className="absolute top-3 right-3 min-h-[44px] px-3.5 rounded-full bg-black/60 border border-[#C8AE82] text-[#EFE9DB] text-[13px] font-semibold">{d3 ? 'Back to animation' : 'Look around in 3D'}</button>}
         <style>{`@keyframes pvzoom{from{transform:scale(1.02)}to{transform:scale(1.14)}}`}</style>
         <div className="absolute left-0 right-0 bottom-0 p-4 bg-gradient-to-t from-black/80 to-transparent text-[#EFE9DB]">
           <div className="text-xl font-semibold">{p.name || `Room ${i + 1}`}</div>
-          <div className="text-[11px] text-[#C8AE82]">Animated photo tour. This is a simulated camera move, not a 3D model.</div>
+          <div className="text-[11px] text-[#C8AE82]">{d3 && can3d ? 'Depth effect estimated from one photo by AI. Drag to look around. Not a true 3D reconstruction.' : 'Animated photo tour. This is a simulated camera move, not a 3D model.'}</div>
           <div className="flex gap-1.5 mt-3">{photos.map((_, k) => <button key={k} type="button" aria-label={`Room ${k + 1}`} onClick={() => setI(k)} className={`h-2 flex-1 rounded ${k === i ? 'bg-[#C8AE82]' : 'bg-white/30'}`} />)}</div>
         </div>
       </div>

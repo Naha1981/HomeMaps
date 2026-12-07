@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, LogOut, Copy, ArrowLeft, Trash2 } from 'lucide-react';
 import { api, resizePhoto } from './api';
+import { estimateDepthPng } from './depth';
+const DepthView = React.lazy(() => import('./DepthView'));
 import { TourStudio } from '../components/TourStudio';
 import { computeIntent, buildAgentSummary } from '../intentScore';
 import type { TrackedEvent } from '../analytics';
 
 type L = { id: string; slug: string; title: string; suburb: string; city: string; price: string; beds: number; baths: number; size: number; lat: number | null; lng: number | null; description: string; whatsapp: string; published: boolean };
-type P = { id: string; name: string; position: number };
+type P = { id: string; name: string; position: number; has3d?: number };
 const SITE = typeof window !== 'undefined' ? window.location.origin : '';
 const field = 'w-full h-12 px-3 rounded-xl bg-[#0f1a14] border border-[#355241] text-[16px] text-[#EFE9DB] placeholder:text-[#7f8f85] outline-none focus:border-[#C8AE82]';
 const btn = 'min-h-[48px] px-4 rounded-xl font-semibold text-sm';
@@ -54,6 +56,17 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const [tab, setTab] = useState<'details' | 'photos' | 'tour' | 'share' | 'leads'>('details');
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const [studio, setStudio] = useState(false);
+  const [prev, setPrev] = useState<string | null>(null);
+  const make3d = async (ids: string[]) => {
+    setBusy(true);
+    try {
+      for (const pid of ids) {
+        const png = await estimateDepthPng(`/api/photos/${pid}`, setMsg);
+        await api(`/photos/${pid}/depth`, 'PUT', { data: png });
+      }
+      await load(); setMsg('3D depth ready. Buyers see a "Look around in 3D" button on those photos once published.');
+    } catch (e: any) { setMsg('3D failed: ' + (e.message || 'unknown')); } finally { setBusy(false); }
+  };
   const load = useCallback(async () => { const r = await api(`/listings/${id}`); setL(r.listing); setPhotos(r.photos); }, [id]);
   useEffect(() => { load(); }, [load]);
   if (!l) return <p className="p-4">Loading…</p>;
@@ -112,10 +125,12 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
         <div className="space-y-2">
           <label className="flex items-center justify-center min-h-[56px] rounded-xl border border-dashed border-[#C8AE82] text-sm font-medium cursor-pointer">Add room photos (max 12, resized on your phone)<input type="file" accept="image/*" multiple className="hidden" data-testid="photo-input" onChange={(e) => upload(e.target.files)} /></label>
           <p className="text-[11px] text-[#9aa89f]">Photos are private until you publish the listing. Name each room: the name appears on the buyer tour.</p>
+          {photos.some((p) => !p.has3d) && <button type="button" data-testid="make3d-all" className={`${ghost} w-full`} disabled={busy} onClick={() => make3d(photos.filter((p) => !p.has3d).map((p) => p.id))}>Make 3D for all photos (runs on this device, free)</button>}
           {photos.map((p) => (
             <div key={p.id} className="flex items-center gap-2">
               <img src={`/api/photos/${p.id}`} alt="" className="w-16 h-12 object-cover rounded-lg" />
               <input className={`${field} !h-11`} aria-label="Room name" defaultValue={p.name} onBlur={(e) => e.target.value !== p.name && api(`/photos/${p.id}`, 'PUT', { name: e.target.value })} />
+              <button type="button" data-testid={`make3d-${p.id}`} disabled={busy} onClick={() => (p.has3d ? setPrev(p.id) : make3d([p.id]))} className="shrink-0 min-h-[44px] px-2 rounded-lg border border-[#C8AE82] text-[12px]">{p.has3d ? 'View 3D' : 'Make 3D'}</button>
               <button type="button" aria-label="Delete photo" className="w-11 h-11" onClick={async () => { await api(`/photos/${p.id}`, 'DELETE'); load(); }}><Trash2 className="w-4 h-4 mx-auto" /></button>
             </div>))}
         </div>
@@ -126,7 +141,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
           <p><b>Photo tour (live on your buyer link):</b> animated pan and zoom over your room photos with room names. Simulated camera, labelled as such. Built from the Photos tab automatically.</p>
           <p><b>Video:</b> make a downloadable MP4 with captions and NahaLabs branding to post on WhatsApp or social.</p>
           <button type="button" className={`${gold} w-full`} disabled={photos.length === 0} onClick={() => setStudio(true)}>{photos.length ? 'Create cinematic video' : 'Add photos first'}</button>
-          <p className="p-3 rounded-xl bg-[#2a1a14] border border-[#7a3e1d] text-[#f0c9b0] text-[12px]">Interactive 3D (walk through rooms) is not available for your own photos yet. It needs many overlapping photos and a GPU service we have not set up. Nothing here pretends otherwise.</p>
+          <p className="p-3 rounded-xl bg-[#2a1a14] border border-[#7a3e1d] text-[#f0c9b0] text-[12px]">Look-around 3D: use Make 3D on the Photos tab. An AI model estimates depth from each photo on your own device. It is an effect, not a true 3D reconstruction or walkthrough.</p>
           <p className="text-[12px] text-[#9aa89f]">The map on your buyer link is real: satellite and 3D buildings from open data, with the pin snapped to the building.</p>
         </div>
       )}
@@ -142,6 +157,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
       )}
 
       {tab === 'leads' && <Leads id={id} wa={l.whatsapp} />}
+      {prev && <div className="fixed inset-0 z-[90] bg-black"><React.Suspense fallback={null}><DepthView photoUrl={`/api/photos/${prev}`} depthUrl={`/api/photos/${prev}/depth`} /></React.Suspense><button type="button" onClick={() => setPrev(null)} className="absolute top-3 right-3 min-h-[44px] px-4 rounded-full bg-black/70 border border-[#C8AE82] text-sm">Close</button><p className="absolute bottom-3 left-3 right-3 text-[11px] text-[#C8AE82]">Depth estimated from one photo by AI. Drag to look. Not a true 3D reconstruction.</p></div>}
       {studio && <TourStudio title={`${l.title}${l.suburb ? ', ' + l.suburb : ''}`} onClose={() => setStudio(false)} initialRooms={photos.map((p) => ({ url: `/api/photos/${p.id}`, name: p.name }))} />}
     </div>
   );

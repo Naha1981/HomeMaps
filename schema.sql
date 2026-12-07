@@ -11,3 +11,4 @@ CREATE INDEX IF NOT EXISTS idx_leads_listing ON leads(listing_id);
 CREATE TABLE IF NOT EXISTS attempts (k TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_attempts ON attempts(k, ts);
 -- run once on the existing db: ALTER TABLE users ADD COLUMN rec_hash TEXT;
+-- run once on the existing db: ALTER TABLE photos ADD COLUMN depth BLOB;
