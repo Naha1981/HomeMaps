@@ -6,7 +6,8 @@ import React, { useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
 import { Mic, Send } from 'lucide-react';
 import { api } from './api';
-import { A2Host, A2Handle, T, Col, CardC, Btn, comps, begin } from './a2ui';
+import { A2Host, A2Handle, T, Col, CardC, Btn, Field, Choice, comps, begin, data, setp } from './a2ui';
+import { finance, rand as rnd, parsePrice } from './bots';
 import { PinListing } from './samplePins';
 
 export const priceNum = (s: string) => { const n = parseInt(String(s || '').replace(/[^\d]/g, ''), 10); return Number.isFinite(n) ? n : null; };
@@ -14,7 +15,7 @@ const rand = (n: number) => 'R ' + Math.round(n).toLocaleString('en-ZA').replace
 const hav = (a: [number, number], b: [number, number]) => { const R = 6371000, r = Math.PI / 180, dLa = (b[1] - a[1]) * r, dLo = (b[0] - a[0]) * r; const x = Math.sin(dLa / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
 const km = (m: number) => (m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km');
 const S = 'cmd';
-const CHIPS = ['Fly me to Sandton', 'Schools within 5km', 'Properties below R2m', 'Compare with nearby', 'Route to nearest shops'];
+const CHIPS = ['What would I pay monthly?', 'Book a viewing', 'Fly me to Sandton', 'Schools within 5km', 'Properties below R2m', 'Compare with nearby', 'Route to nearest shops'];
 const CAT_LABEL: Record<string, string> = { schools: 'Schools', shops: 'Shops', hospitals: 'Hospitals and clinics', pharmacies: 'Pharmacies', restaurants: 'Restaurants and cafes', parks: 'Parks', transport: 'Transport', police: 'Police' };
 
 interface Props { getMap: () => maplibregl.Map | null; pins: PinListing[]; maxPrice: number | null; setMaxPrice: (n: number | null) => void; onSelect: (slug: string) => void }
@@ -44,6 +45,14 @@ export function CommandMap({ getMap, pins, maxPrice, setMaxPrice, onSelect }: Pr
 
   const exec = async (a: any) => {
     const map = getMap(); if (!map) return;
+    if (a.action === 'calculateAffordability' || a.action === 'scheduleViewing') {
+      const cur = pins.find((p) => p.current && !p.sample); if (!cur) { panel('No home selected', ['Open a listing first.']); return; }
+      const aff = a.action === 'calculateAffordability';
+      const c = aff
+        ? [Col('root', ['t', 'i', 'f1', 'f2', 'f3', 'f4', 'go', 'out', 'ca']), T('t', `Repayments on ${cur.title}`, 'h4'), T('i', cur.price ? `Asking price ${cur.price}. Set your own deposit and rate.` : 'This listing has no readable price, so I cannot calculate.'), Field('f1', 'Deposit (R)', 'deposit', 'number'), Field('f2', 'Interest rate (% a year)', 'rate', 'number'), Field('f3', 'Term (years)', 'years', 'number'), Field('f4', 'Gross monthly income (R, optional)', 'income', 'number'), T('goL', 'Calculate'), Btn('go', 'goL', 'calc', true, ['deposit', 'rate', 'years', 'income'].map((k) => ({ key: k, value: { path: '/' + k } }))), T('out', { path: '/out' }), T('ca', 'Plain bond maths. Ask your bank for the rate you would really get. Banks also check credit record and expenses. Not financial advice.')]
+        : [Col('root', ['t', 'i', 'f1', 'ch', 'f2', 'go', 'out', 'ca']), T('t', `Viewing: ${cur.title}`, 'h4'), T('i', 'Pick a day and time. I prepare a WhatsApp message to the agent for you to send.'), Field('f1', 'Preferred date', 'date', 'date'), Choice('ch', 'Time of day', 'slot', [['morning', 'Morning'], ['afternoon', 'Afternoon'], ['late', 'Late afternoon']]), Field('f2', 'Your name', 'name'), T('goL', 'Request viewing on WhatsApp'), Btn('go', 'goL', 'request', true, ['date', 'slot', 'name'].map((k) => ({ key: k, value: { path: '/' + k } }))), T('out', { path: '/out' }), T('ca', cur.whatsapp ? 'Opens WhatsApp with the message ready. Nothing is sent until you tap send there.' : 'This agent has not added a WhatsApp number.')];
+      host.current?.reset(); host.current?.apply([comps(S, c), data(S, aff ? { deposit: 0, rate: 11.5, years: 20, income: '', out: '' } : { date: '', slot: '', name: '', out: '' }), begin(S, 'root')]); return;
+    }
     if (a.action === 'reset') { clearOverlay(); setMaxPrice(null); origin.current = null; host.current?.reset(); map.flyTo({ center: here(), zoom: 17.6 }); return; }
     if (a.action === 'flyTo') {
       const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=za&q=${encodeURIComponent(a.place)}`).then((x) => x.json());
@@ -96,7 +105,27 @@ export function CommandMap({ getMap, pins, maxPrice, setMaxPrice, onSelect }: Pr
     finally { setBusy(false); }
   };
   const mic = () => { if (!SR) return; const r = new SR(); r.lang = 'en-ZA'; r.onresult = (e: any) => { const v = e.results[0][0].transcript; setText(v); run(v); }; r.onend = () => setListening(false); setListening(true); r.start(); };
-  const onAction = (name: string) => { if (name === 'clear') run('reset'); };
+  const say = (t: string) => host.current?.apply([setp(S, 'out', t)]);
+  const cNum = (v: any) => { const n = parseFloat(String(v ?? '').replace(/[\s,]/g, '')); return Number.isFinite(n) ? n : null; };
+  const onAction = (name: string, c: Record<string, any> = {}) => {
+    if (name === 'clear') { run('reset'); return; }
+    const cur = pins.find((p) => p.current && !p.sample); if (!cur) return;
+    if (name === 'calc') {
+      const price = parsePrice(cur.price); if (!price) return say('This listing has no readable price.');
+      const f = finance(price, cNum(c.deposit) ?? 0, cNum(c.rate) ?? NaN, cNum(c.years) ?? NaN, cNum(c.income)); if (!f.ok) return say(f.error!);
+      const ok = f.affordable === null ? '' : f.affordable ? '\nYour income covers this on the 30% rule of thumb.' : '\nYour income is below what the 30% rule of thumb asks for.';
+      return say(`Bond ${rnd(f.bond!)}\nMonthly repayment ${rnd(f.monthly!)}\nIncome usually needed ${rnd(f.incomeNeeded!)} a month.\nTotal repaid ${rnd(f.totalRepaid!)}, interest ${rnd(f.interest!)}.${ok}`);
+    }
+    if (name === 'request') {
+      if (!c.date) return say('Pick a date first.'); if (!c.slot) return say('Pick a time of day.');
+      if (!cur.whatsapp) return say('This agent has not added a WhatsApp number. Use the form lower on the page.');
+      const d = new Date(String(c.date) + 'T12:00:00'); if (isNaN(d.getTime()) || d.getTime() < Date.now() - 864e5) return say('Pick a date that is today or later.');
+      const slot = ({ morning: 'in the morning', afternoon: 'in the afternoon', late: 'late afternoon' } as any)[c.slot];
+      const when = d.toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
+      say(`Ready: ${when}, ${slot}. WhatsApp should open now. Nothing is sent until you tap send there.`);
+      window.open(`https://wa.me/${cur.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi, I would like to view "${cur.title}"${cur.suburb ? ` in ${cur.suburb}` : ''} on ${when}, ${slot}.${c.name ? ` My name is ${c.name}.` : ''} Is that possible?`)}`, '_blank', 'noopener');
+    }
+  };
 
   return (
     <div className="flex flex-col gap-2" data-testid="cmd-map">

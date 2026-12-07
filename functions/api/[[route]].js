@@ -105,7 +105,7 @@ export async function onRequest({ request, env, params }) {
       const body = await request.json().catch(() => ({}));
       const text = String(body.text || '').slice(0, 200).trim();
       if (!text) return bad('empty command', 400);
-      const ACTIONS = ['showRoomPhotos', 'compareRooms', 'flyTo', 'showNearbyPlaces', 'drawRoute', 'compareProperties', 'filterProperties', 'reset'];
+      const ACTIONS = ['scheduleViewing', 'calculateAffordability', 'showRoomPhotos', 'compareRooms', 'flyTo', 'showNearbyPlaces', 'drawRoute', 'compareProperties', 'filterProperties', 'reset'];
       const CATN = ['schools', 'shops', 'hospitals', 'pharmacies', 'restaurants', 'parks', 'transport', 'police'];
       const parseMoney = (t) => { const x = /r?\s*([\d][\d\s.,]*)\s*(m|million|k|thousand)?/i.exec(t); if (!x) return null; let n = parseFloat(x[1].replace(/[\s,]/g, '')); if (!Number.isFinite(n)) return null; const u = (x[2] || '').toLowerCase(); if (u === 'm' || u === 'million') n *= 1e6; else if (u === 'k' || u === 'thousand') n *= 1e3; return Math.round(n); };
       const catOf = (t) => { t = t.toLowerCase(); if (/school|kinder|creche/.test(t)) return 'schools'; if (/shop|supermarket|mall|grocer|store/.test(t)) return 'shops'; if (/hospital|clinic|doctor/.test(t)) return 'hospitals'; if (/pharmac|chemist/.test(t)) return 'pharmacies'; if (/restaurant|cafe|coffee|food/.test(t)) return 'restaurants'; if (/park|playground/.test(t)) return 'parks'; if (/bus|taxi|train|station|transport|gautrain/.test(t)) return 'transport'; if (/police/.test(t)) return 'police'; return null; };
@@ -116,24 +116,27 @@ export async function onRequest({ request, env, params }) {
         if (/^(reset|clear|start over|show all)/.test(l)) return { action: 'reset' };
         if ((x = /(?:fly|take|go|show|zoom|jump|move)(?:\s+me)?\s+to\s+(.+)$/i.exec(t))) return { action: 'flyTo', place: x[1].replace(/[.?!]+$/, '').trim() };
         { const rm = roomOf(l); if (rm && /compare/.test(l)) return { action: 'compareRooms', room: rm }; if (rm) return { action: 'showRoomPhotos', room: rm }; }
+        if (/afford|bond|repay|mortgage|monthly|per month|a month|instal?ment|can i buy|what would i pay/.test(l)) return { action: 'calculateAffordability' };
+        if (/view(ing)?\b|book a (tour|visit)|schedule|see (it|the (house|home|place))|visit/.test(l) && !/(fly|show).*(to)/.test(l)) return { action: 'scheduleViewing' };
         if (/compare/.test(l)) return { action: 'compareProperties' };
         if (/(route|directions?|how do i get|walk|drive|navigate).*(nearest|closest|to)/.test(l) || /nearest|closest/.test(l)) { const c = catOf(l) || 'shops'; return { action: 'drawRoute', category: c, mode: /walk|foot/.test(l) ? 'foot' : 'driving' }; }
         if (/(propert|home|house|listing|flat|apartment).*(below|under|less than|cheaper than|up to|max)/.test(l) || /(below|under|less than|cheaper than)\s*r?\s*\d/.test(l)) { const n = parseMoney(l.split(/below|under|less than|cheaper than|up to|max/).pop()); if (n) return { action: 'filterProperties', maxPrice: n }; }
         const c = catOf(l); if (c) { const km = /(\d+(?:\.\d+)?)\s*km/.exec(l); return { action: 'showNearbyPlaces', category: c, radiusKm: km ? Math.min(8, Number(km[1])) : 2 }; }
         return null;
       };
-      let out = null, via = 'ai', aiErr = '', aiModel = '';
+      let out = null, via = 'ai', aiErr = '', aiModel = '', aiRaw = '';
       if (env.AI) {
         try {
-          const sys = `You convert a property buyer's map command into ONE JSON object. Allowed actions only: flyTo{place}, showNearbyPlaces{category in [${CATN.join(',')}], radiusKm number 0.5-8}, drawRoute{category in [${CATN.join(',')}], mode "driving"|"foot"} (route from the current home to the nearest place of that category), compareProperties{} (compare listed homes nearby), showRoomPhotos{room in [living_room,kitchen,bedroom,bathroom,dining_room,outdoor]} (show the listing's real photos of that room), compareRooms{room} (compare the photos of two rooms of the same type), filterProperties{maxPrice number in rand, e.g. R2m = 2000000}, reset{}. Output only JSON like {"action":"flyTo","place":"Sandton"}. If the command fits none, output {"action":"none"}.`;
+          const sys = `You convert a property buyer's map command into ONE JSON object. Allowed actions only: flyTo{place}, showNearbyPlaces{category in [${CATN.join(',')}], radiusKm number 0.5-8}, drawRoute{category in [${CATN.join(',')}], mode "driving"|"foot"} (route from the current home to the nearest place of that category), compareProperties{} (compare listed homes nearby), calculateAffordability{} (bond repayment on this home), scheduleViewing{} (book a viewing with the agent), showRoomPhotos{room in [living_room,kitchen,bedroom,bathroom,dining_room,outdoor]} (show the listing's real photos of that room), compareRooms{room} (compare the photos of two rooms of the same type), filterProperties{maxPrice number in rand, e.g. R2m = 2000000}, reset{}. Output only JSON like {"action":"flyTo","place":"Sandton"}. If the command fits none, output {"action":"none"}.`;
           let r = null;
           for (const mdl of ['@cf/meta/llama-3.2-3b-instruct', '@cf/meta/llama-3.1-8b-instruct-fp8', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/mistralai/mistral-small-3.1-24b-instruct']) {
             try { r = await env.AI.run(mdl, { messages: [{ role: 'system', content: sys }, { role: 'user', content: text }], max_tokens: 120, temperature: 0 }); aiModel = mdl; break; } catch (e2) { aiErr = String(e2 && e2.message || e2).slice(0, 120); }
           }
           if (!r) throw new Error(aiErr);
-          const raw = String(r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || '');
+          if (r.response && typeof r.response === 'object') out = r.response;
+          const raw = typeof r.response === 'object' ? '' : String(r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || '');
           const mm = /\{[\s\S]*\}/.exec(raw);
-          if (mm) out = JSON.parse(mm[0]);
+          aiRaw = raw.slice(0, 160); if (mm && !out) out = JSON.parse(mm[0]);
         } catch (e) { out = null; aiErr = String(e && e.message || e).slice(0, 160); }
       }
       // Validate: whitelist only, typed args only. Anything else is dropped.
@@ -148,9 +151,9 @@ export async function onRequest({ request, env, params }) {
         return a;
       };
       let act = clean(out);
-      if (!act) { via = 'rules'; act = clean(rules(text)); }
+      if (!act) { via = 'rules'; if (aiRaw && body.debug) aiErr = 'raw:' + aiRaw; act = clean(rules(text)); }
       if (!act) return json({ ok: false, via, message: 'I can fly to a place, show schools/shops/clinics nearby, route to the nearest one, filter homes by price, or compare homes.' });
-      return json({ ok: true, via, ...act, ...(via === 'ai' ? { model: aiModel } : {}), ...(aiErr ? { aiErr } : {}) });
+      return json({ ok: true, via, ...act, ...(body.debug && aiRaw ? { aiRaw } : {}), ...(via === 'ai' ? { model: aiModel } : {}), ...(aiErr ? { aiErr } : {}) });
     }
     if (path === '/public/nearby' && m === 'GET') {
       const l = await env.DB.prepare('SELECT lat, lng FROM listings WHERE slug = ? AND published = 1').bind(url.searchParams.get('slug') || '').first();

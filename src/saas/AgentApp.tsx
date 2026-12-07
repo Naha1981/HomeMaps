@@ -4,7 +4,7 @@ import { BOT_META } from './LivingInterface';
 import { PinMap } from './PinMap';
 import { STATUS, SAMPLE_PINS, asStatus, PinListing, PinStatus } from './samplePins';
 import { api, resizePhoto } from './api';
-import { isDemo } from './demo';
+import { isDemo, photoSrc } from './demo';
 import { estimateDepthPng } from './depth';
 const DepthView = React.lazy(() => import('./DepthView'));
 import { TourStudio } from '../components/TourStudio';
@@ -12,7 +12,8 @@ import { computeIntent, buildAgentSummary } from '../intentScore';
 import type { TrackedEvent } from '../analytics';
 
 type L = { status?: PinStatus; id: string; slug: string; title: string; suburb: string; city: string; price: string; beds: number; baths: number; size: number; lat: number | null; lng: number | null; description: string; whatsapp: string; published: boolean; cover?: string | null; coverUrl?: string; leads?: number; visitors?: number };
-type P = { id: string; name: string; position: number; has3d?: number };
+type P = { id: string; name: string; position: number; has3d?: number; room?: string | null; room_conf?: number | null; room_src?: string | null };
+const ROOM_OPTS: [string, string][] = [['living_room', 'Living room'], ['kitchen', 'Kitchen'], ['bedroom', 'Bedroom'], ['bathroom', 'Bathroom'], ['dining_room', 'Dining room'], ['outdoor', 'Outdoor'], ['other', 'Other']];
 const SITE = typeof window !== 'undefined' ? window.location.origin : '';
 const field = 'w-full h-12 px-3.5 rounded-xl bg-white border border-black/10 text-[16px] text-[#1D1D1F] placeholder:text-[#86868B] outline-none focus:border-[#355241] focus:ring-4 focus:ring-[#355241]/10';
 const btn = 'min-h-[48px] px-5 rounded-full font-semibold text-[15px] transition active:scale-[0.98]';
@@ -143,13 +144,20 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
           <label className="flex items-center justify-center min-h-[56px] rounded-xl border border-dashed border-[#C8AE82] text-sm font-medium cursor-pointer">Add room photos (max 12, resized on your phone)<input type="file" accept="image/*" multiple className="hidden" data-testid="photo-input" onChange={(e) => upload(e.target.files)} /></label>
           <p className="text-[11px] text-[#6E6E73]">Photos are private until you publish the listing. Name each room: the name appears on the buyer tour.</p>
           {photos.some((p) => !p.has3d) && <button type="button" data-testid="make3d-all" className={`${ghost} w-full`} disabled={busy} onClick={() => make3d(photos.filter((p) => !p.has3d).map((p) => p.id))}>Make 3D for all photos (runs on this device, free)</button>}
+          {photos.length > 0 && <button type="button" data-testid="sort-rooms" className={`${ghost} w-full`} disabled={busy} onClick={async () => { setBusy(true); try { await api(`/listings/${id}/rooms`, 'POST'); await load(); setMsg('Photos sorted into rooms by free AI object detection. Check each room and fix any it got wrong.'); } catch (er: any) { setMsg(er.message); } finally { setBusy(false); } }}>Sort photos into rooms with AI (free)</button>}
           {photos.map((p) => (
-            <div key={p.id} className="flex items-center gap-2">
-              <img src={`/api/photos/${p.id}`} alt="" className="w-16 h-12 object-cover rounded-lg" />
+            <div key={p.id} className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <img src={photoSrc(p.id, isDemo())} alt="" className="w-16 h-12 shrink-0 object-cover rounded-lg" />
               <input className={`${field} !h-11`} aria-label="Room name" defaultValue={p.name} onBlur={(e) => e.target.value !== p.name && api(`/photos/${p.id}`, 'PUT', { name: e.target.value })} />
               <button type="button" aria-label="Suggest room name" disabled={busy} onClick={() => suggest(p.id)} className="shrink-0 min-h-[44px] px-2 rounded-lg border border-black/10 text-[12px]">Name</button>
               <button type="button" data-testid={`make3d-${p.id}`} disabled={busy} onClick={() => (p.has3d ? setPrev(p.id) : make3d([p.id]))} className="shrink-0 min-h-[44px] px-2 rounded-lg border border-[#C8AE82] text-[12px]">{p.has3d ? 'View 3D' : 'Make 3D'}</button>
               <button type="button" aria-label="Delete photo" className="w-11 h-11" onClick={async () => { await api(`/photos/${p.id}`, 'DELETE'); load(); }}><Trash2 className="w-4 h-4 mx-auto" /></button>
+            </div>
+            <div className="flex items-center gap-2 pl-[72px]">
+              <select data-testid="room-select" aria-label="Room" value={p.room || 'other'} onChange={async (e) => { try { await api(`/photos/${p.id}`, 'PUT', { name: p.name, room: e.target.value }); await load(); } catch (er: any) { setMsg(er.message); } }} className="h-10 flex-1 min-w-0 rounded-lg bg-[#F5F5F7] px-2 text-[13px]">{ROOM_OPTS.map(([v, lb]) => <option key={v} value={v}>{lb}</option>)}</select>
+              <span className="text-[10.5px] text-[#6E6E73] shrink-0" data-testid="room-src">{p.room_src === 'agent-set' || p.room_src === 'agent-named' ? 'set by you' : p.room_src === 'ai-objects' ? `AI ${Math.round((p.room_conf || 0) * 100)}%` : 'not sorted'}</span>
+            </div>
             </div>))}
         </div>
       )}
