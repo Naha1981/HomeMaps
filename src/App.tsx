@@ -16,6 +16,10 @@ import { track } from './analytics';
 import { getGoogleMapsApiKey } from './utils';
 import { BuyerIntentPanel } from './components/BuyerIntentPanel';
 import { PropertyLocationMap } from './components/PropertyLocationMap';
+import { OsmMap } from './components/OsmMap';
+import { RoomsOverlay } from './components/RoomsOverlay';
+import { buildAgentSummary, computeIntent } from './intentScore';
+import { getEvents } from './analytics';
 
 const StreetViewPanel = lazy(() => import('./components/StreetViewPanel'));
 
@@ -29,7 +33,13 @@ export default function App() {
   const [apiKey, setApiKey] = useState<string>(getGoogleMapsApiKey);
   const [configResolved, setConfigResolved] = useState<boolean>(() => Boolean(getGoogleMapsApiKey()));
   const [quotaExceeded, setQuotaExceeded] = useState<boolean>(false);
-  const [listing, setListing] = useState<PropertyListing>(SAMPLE_LISTINGS[0]);
+  const [listing, setListing] = useState<PropertyListing>({
+    ...SAMPLE_LISTINGS[0],
+    // Test pin: an area centroid in Orlando West, snapped to the nearest OSM building at runtime. Not a real listing.
+    publicLocationPrecision: 'exact',
+  });
+  const [roomsOpen, setRoomsOpen] = useState<boolean>(false);
+  const [consent, setConsent] = useState<boolean>(false);
   const [isDemoControlsOpen, setIsDemoControlsOpen] = useState<boolean>(false);
   const [vibeText, setVibeText] = useState<string | null>(null);
   const [vibeLoading, setVibeLoading] = useState<boolean>(true);
@@ -140,8 +150,14 @@ export default function App() {
     return () => controller.abort();
   }, [fetchNeighborhoodVibe]);
 
-  const askWhatsAppUrl = buildWhatsAppUrl(listing, 'ask');
-  const viewingWhatsAppUrl = buildWhatsAppUrl(listing, 'viewing');
+  const withSummary = (url: string) => {
+    if (!consent) return url;
+    const summary = buildAgentSummary(computeIntent(getEvents()), listing.reference);
+    return `${url}${encodeURIComponent('\n\n' + summary)}`;
+  };
+  const askWhatsAppUrl = withSummary(buildWhatsAppUrl(listing, 'ask'));
+  const viewingWhatsAppUrl = withSummary(buildWhatsAppUrl(listing, 'viewing'));
+  const useOsm = (configResolved && !apiKey) || quotaExceeded;
 
   const handlePrecisionChange = (precision: LocationPrecision) => {
     setListing((prev) => ({
@@ -178,6 +194,20 @@ export default function App() {
             <p className="text-[11px] font-medium tracking-[0.06em] text-[#4B544F] truncate mb-2">
               HOMEAI MAPS &nbsp;·&nbsp; {listing.title} &nbsp;·&nbsp; {listing.suburb}
             </p>
+
+            <label className="flex items-start gap-2 mb-2.5 text-[12px] leading-snug text-[#3E4641] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+                className="mt-0.5 w-5 h-5 shrink-0 accent-[#163A2E]"
+                data-testid="consent"
+              />
+              <span>
+                Share what I looked at (map commands, rooms viewed, time spent) with the agent in my WhatsApp message.
+                No name, number or location is collected here. Off by default.
+              </span>
+            </label>
 
             <a
               href={askWhatsAppUrl}
@@ -301,8 +331,11 @@ export default function App() {
           {/* 3. Photorealistic 3D Map (fixed height: 60vh, min 320px, never grows with content) */}
           <section
             aria-label="Property location map"
-            className="relative w-full h-[60vh] min-h-[320px] max-h-[max(320px,60vh)] shrink-0 rounded-2xl overflow-hidden border border-[#DED7C9] bg-[#EAE5DA]"
+            className="relative w-full h-[calc(100dvh-7rem)] min-h-[460px] max-h-[820px] shrink-0 rounded-2xl overflow-hidden border border-[#DED7C9] bg-[#EAE5DA] order-first"
           >
+            {useOsm ? (
+              <OsmMap listing={listing} onOpenRooms={() => setRoomsOpen(true)} />
+            ) : (
             <PropertyLocationMap
               listing={listing}
               apiKey={apiKey}
@@ -316,6 +349,7 @@ export default function App() {
               }}
               streetViewUnavailable={Boolean(quotaExceeded || streetViewDisabledNotice)}
             />
+            )}
           </section>
 
           {/* 4. Collapsible Demo Controls */}
@@ -386,9 +420,11 @@ export default function App() {
           </section>
 
           {/* 5. Buyer Intent Demo Agent Panel (gated strictly on listing.isDemo === true) */}
-          {listing.isDemo === true && <BuyerIntentPanel />}
+          {listing.isDemo === true && <BuyerIntentPanel listingRef={listing.reference} consent={consent} />}
         </div>
       </main>
+
+      {roomsOpen && <RoomsOverlay onClose={() => setRoomsOpen(false)} />}
 
       {streetViewAllowed && isStreetViewOpen && (
         <Suspense

@@ -21,7 +21,12 @@ export type HomeAiEvent =
   | 'place_selected'
   | 'tour_started'
   | 'whatsapp_cta_click'
-  | 'viewing_cta_click';
+  | 'viewing_cta_click'
+  | 'rooms_open'
+  | 'room_view'
+  | 'rooms_close'
+  | 'poi_search'
+  | 'place_search';
 
 export type EventProps = {
   viewpointId?: string;
@@ -32,6 +37,8 @@ export type EventProps = {
   category?: string;
   placeId?: string;
   reason?: string;
+  room?: string;
+  dwellSeconds?: number;
 };
 
 export interface TrackedEvent extends EventProps {
@@ -51,6 +58,8 @@ const ALLOWED_PROP_KEYS: ReadonlyArray<keyof EventProps> = [
   'category',
   'placeId',
   'reason',
+  'room',
+  'dwellSeconds',
 ];
 
 export type AnalyticsListener = () => void;

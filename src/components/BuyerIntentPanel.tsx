@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import { getEvents, resetSession, subscribe } from '../analytics';
-import { IntentResult, IntentTier, computeIntent } from '../intentScore';
+import { IntentResult, IntentTier, buildAgentSummary, computeIntent } from '../intentScore';
 
 const TIER_STYLES: Record<
   IntentTier,
@@ -35,7 +35,7 @@ function formatDuration(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function BuyerIntentPanel() {
+export function BuyerIntentPanel({ listingRef = 'listing', consent = false }: { listingRef?: string; consent?: boolean }) {
   const [isOpen, setIsOpen] = useState<boolean>(true);
   const [intent, setIntent] = useState<IntentResult>(() => computeIntent(getEvents()));
   const prevTierRef = useRef<IntentTier>(intent.tier);
@@ -170,6 +170,20 @@ export function BuyerIntentPanel() {
             ) : (
               <p className="text-xs text-[#6B746E]">No signals recorded yet.</p>
             )}
+          </div>
+
+          <div data-testid="agent-summary">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-[#4B544F] mb-1.5">
+              Summary for the agent
+            </h3>
+            <p className="text-xs text-[#1C221F] bg-[#FDFCF9] border border-[#E3DDD1] rounded-lg px-2.5 py-1.5 leading-relaxed">
+              {buildAgentSummary(intent, listingRef)}
+            </p>
+            <p className="mt-1 text-[11px] text-[#6B746E]">
+              {consent
+                ? 'Buyer consented: this summary is added to their WhatsApp message.'
+                : 'Buyer has not consented: this summary stays in their browser and is not sent.'}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 pt-2 border-t border-[#E1DACB] text-xs">

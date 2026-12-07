@@ -154,7 +154,7 @@ function isPropertyOrAreaQuestion(rawText: string): boolean {
   );
 }
 
-function parseDeterministicCommand(
+export function parseDeterministicCommand(
   rawText: string,
   viewpoints: Viewpoint[]
 ): AllowedMapAction | null {

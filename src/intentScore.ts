@@ -21,6 +21,10 @@ export const WEIGHTS = {
   place_selected: { weight: 2, cap: 6 },
   whatsapp_cta_click: { weight: 8, cap: 8 },
   viewing_cta_click: { weight: 10, cap: 10 },
+  rooms_open: { weight: 4, cap: 4 },
+  room_viewed: { weight: 2, cap: 12 },
+  room_dwell_minute: { weight: 3, cap: 9 },
+  poi_search: { weight: 2, cap: 6 },
   time_on_page: { weight: 1, cap: 5 },
 } as const;
 
@@ -38,6 +42,10 @@ export interface IntentResult {
   signals: IntentSignal[];
   timeOnPageSeconds: number;
   eventCount: number;
+  roomsViewed: number;
+  roomSeconds: number;
+  neighbourhoodSearches: number;
+  commandsUsed: number;
 }
 
 function capPoints(count: number, rule: { weight: number; cap: number }): number {
@@ -60,6 +68,10 @@ export function computeIntent(
       signals: [],
       timeOnPageSeconds: 0,
       eventCount: 0,
+      roomsViewed: 0,
+      roomSeconds: 0,
+      neighbourhoodSearches: 0,
+      commandsUsed: 0,
     };
   }
 
@@ -78,6 +90,10 @@ export function computeIntent(
   let placeSelectedCount = 0;
   let whatsappClickCount = 0;
   let viewingClickCount = 0;
+  let roomsOpenCount = 0;
+  let poiCount = 0;
+  let roomDwell = 0;
+  const roomIds = new Set<string>();
 
   const groundViewpointIds = new Set<string>();
   const aerialViewpointIds = new Set<string>();
@@ -150,6 +166,17 @@ export function computeIntent(
       case 'viewing_cta_click':
         viewingClickCount += 1;
         break;
+      case 'rooms_open':
+        roomsOpenCount += 1;
+        break;
+      case 'room_view':
+        if (ev.room) roomIds.add(ev.room);
+        roomDwell += Math.max(0, Math.min(600, ev.dwellSeconds || 0));
+        break;
+      case 'poi_search':
+      case 'place_search':
+        poiCount += 1;
+        break;
       case 'reset_view':
       default:
         break;
@@ -177,6 +204,10 @@ export function computeIntent(
   const placeSelectedPts = capPoints(placeSelectedCount, WEIGHTS.place_selected);
   const whatsappPts = capPoints(whatsappClickCount, WEIGHTS.whatsapp_cta_click);
   const viewingPts = capPoints(viewingClickCount, WEIGHTS.viewing_cta_click);
+  const roomsOpenPts = capPoints(roomsOpenCount, WEIGHTS.rooms_open);
+  const roomViewPts = capPoints(roomIds.size, WEIGHTS.room_viewed);
+  const roomDwellPts = capPoints(Math.floor(roomDwell / 60), WEIGHTS.room_dwell_minute);
+  const poiPts = capPoints(poiCount, WEIGHTS.poi_search);
   const timeOnPagePts = capPoints(fullMinutes, WEIGHTS.time_on_page);
 
   const rawPoints =
@@ -198,7 +229,11 @@ export function computeIntent(
     placeSelectedPts +
     whatsappPts +
     viewingPts +
-    timeOnPagePts;
+    timeOnPagePts +
+    roomsOpenPts +
+    roomViewPts +
+    roomDwellPts +
+    poiPts;
 
   // 40 points is roughly "opened WhatsApp twice or opened Street View and commanded the map several times", which is a hot buyer.
   const score = Math.min(100, Math.round((rawPoints / 40) * 100));
@@ -233,6 +268,18 @@ export function computeIntent(
     candidateSignals.push({
       label: `Opened Street View (${svCount} ${plural(svCount, 'view')}, ${streetViewPts} pts)`,
       points: streetViewPts,
+    });
+  }
+  if (roomDwellPts + roomViewPts + roomsOpenPts > 0) {
+    candidateSignals.push({
+      label: `Went inside: ${roomIds.size} ${plural(roomIds.size, 'room')} viewed, ${Math.round(roomDwell)}s inside (${roomsOpenPts + roomViewPts + roomDwellPts} pts)`,
+      points: roomsOpenPts + roomViewPts + roomDwellPts,
+    });
+  }
+  if (poiPts > 0) {
+    candidateSignals.push({
+      label: `Checked the neighbourhood (${poiCount} ${plural(poiCount, 'search', 'searches')}, ${poiPts} pts)`,
+      points: poiPts,
     });
   }
   if (viewpointsPts > 0) {
@@ -313,5 +360,22 @@ export function computeIntent(
     signals,
     timeOnPageSeconds,
     eventCount: events.length,
+    roomsViewed: roomIds.size,
+    roomSeconds: Math.round(roomDwell),
+    neighbourhoodSearches: poiCount,
+    commandsUsed: commandUsedOkCount,
   };
+}
+
+export function buildAgentSummary(intent: IntentResult, listingRef: string): string {
+  const mins = Math.floor(intent.timeOnPageSeconds / 60);
+  const secs = intent.timeOnPageSeconds % 60;
+  const parts = [
+    `Lead ${intent.tier.toUpperCase()} (${intent.score}/100) for ${listingRef}.`,
+    `${mins}m ${secs}s on the listing.`,
+    `${intent.commandsUsed} map ${intent.commandsUsed === 1 ? 'command' : 'commands'}.`,
+    `${intent.roomsViewed} ${intent.roomsViewed === 1 ? 'room' : 'rooms'} viewed, ${intent.roomSeconds}s inside.`,
+    `${intent.neighbourhoodSearches} neighbourhood ${intent.neighbourhoodSearches === 1 ? 'search' : 'searches'}.`,
+  ];
+  return parts.join(' ');
 }
