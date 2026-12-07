@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, LogOut, Copy, ArrowLeft, Trash2, Home, Eye, Users, ChevronRight } from 'lucide-react';
 import { BOT_META } from './LivingInterface';
+import { PinMap } from './PinMap';
+import { STATUS, SAMPLE_PINS, asStatus, PinListing, PinStatus } from './samplePins';
 import { api, resizePhoto } from './api';
 import { isDemo } from './demo';
 import { estimateDepthPng } from './depth';
@@ -9,7 +11,7 @@ import { TourStudio } from '../components/TourStudio';
 import { computeIntent, buildAgentSummary } from '../intentScore';
 import type { TrackedEvent } from '../analytics';
 
-type L = { id: string; slug: string; title: string; suburb: string; city: string; price: string; beds: number; baths: number; size: number; lat: number | null; lng: number | null; description: string; whatsapp: string; published: boolean; cover?: string | null; coverUrl?: string; leads?: number; visitors?: number };
+type L = { status?: PinStatus; id: string; slug: string; title: string; suburb: string; city: string; price: string; beds: number; baths: number; size: number; lat: number | null; lng: number | null; description: string; whatsapp: string; published: boolean; cover?: string | null; coverUrl?: string; leads?: number; visitors?: number };
 type P = { id: string; name: string; position: number; has3d?: number };
 const SITE = typeof window !== 'undefined' ? window.location.origin : '';
 const field = 'w-full h-12 px-3.5 rounded-xl bg-white border border-black/10 text-[16px] text-[#1D1D1F] placeholder:text-[#86868B] outline-none focus:border-[#355241] focus:ring-4 focus:ring-[#355241]/10';
@@ -131,6 +133,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
           <input className={field} aria-label="WhatsApp number" placeholder="Your WhatsApp number, e.g. 27821234567" inputMode="tel" value={l.whatsapp || ''} onChange={(e) => set('whatsapp', e.target.value.replace(/[^\d]/g, ''))} />
           <p className="text-[11px] text-[#6E6E73]">Buyers tap a WhatsApp link that opens a chat with this number (free click-to-chat). No WhatsApp Business API is used.</p>
           <div className="flex items-center gap-2"><button type="button" className={ghost} onClick={findOnMap}>Find on map</button><span className="text-[12px] text-[#6E6E73]">{l.lat != null ? `${l.lat.toFixed(5)}, ${l.lng?.toFixed(5)}` : 'No map location yet'}</span></div>
+          <div className="space-y-1.5" data-testid="status-picker"><p className="text-[12.5px] font-medium text-[#6E6E73]">Status on the map</p><div className="flex gap-1.5">{(['for_sale', 'under_offer', 'sold'] as const).map((k) => <button key={k} type="button" aria-pressed={asStatus(l.status) === k} data-status={k} onClick={() => set('status', k)} className="flex-1 min-h-[44px] rounded-full text-[12px] font-bold transition" style={asStatus(l.status) === k ? { background: STATUS[k].color, color: '#fff', boxShadow: '0 4px 12px rgba(0,0,0,0.2)' } : { background: '#fff', color: '#1D1D1F', boxShadow: '0 1px 6px rgba(0,0,0,0.1)' }}>{STATUS[k].label}</button>)}</div></div>
           <button type="button" className={`${gold} w-full`} disabled={busy} onClick={() => save()}>Save details</button>
         </div>
       )}
@@ -204,7 +207,9 @@ function Leads({ id, wa }: { id: string; wa: string }) {
 export function AgentApp() {
   const [user, setUser] = useState<{ name: string; email: string } | null | undefined>(undefined);
   const [ls, setLs] = useState<L[]>([]); const [open, setOpen] = useState<string | null>(null); const [err, setErr] = useState('');
+  const [mapMsg, setMapMsg] = useState(''); const demo = isDemo();
   const refresh = useCallback(async () => { try { const r = await api('/listings'); setLs(r.listings); } catch (e: any) { setErr(e.message); } }, []);
+  const mapPins: PinListing[] = React.useMemo(() => [...ls.filter((x) => x.lat != null && x.lng != null).map((x) => ({ slug: x.slug, title: x.title, suburb: x.suburb, city: x.city, price: x.price, beds: x.beds, baths: x.baths, size: x.size, lat: x.lat as number, lng: x.lng as number, status: asStatus(x.status), coverUrl: x.coverUrl || (x.cover ? `/api/photos/${x.cover}` : null), whatsapp: x.whatsapp })), ...(demo ? SAMPLE_PINS : [])], [ls, demo]);
   useEffect(() => { api('/me').then((r) => setUser(r.user)).catch(() => setUser(null)); }, []);
   useEffect(() => { if (user) refresh(); }, [user, refresh]);
   const create = async () => { setErr(''); try { const r = await api('/listings', 'POST', { title: 'New listing' }); await refresh(); setOpen(r.id); } catch (e: any) { setErr(e.message); } };
@@ -234,7 +239,7 @@ export function AgentApp() {
                   <button key={x.id} type="button" onClick={() => setOpen(x.id)} data-testid="listing-card" className="w-full text-left rounded-3xl bg-white shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-3 flex gap-3.5 items-center active:scale-[0.99] transition">
                     <div className="relative w-[92px] h-[92px] shrink-0 rounded-2xl overflow-hidden bg-gradient-to-br from-[#355241] to-[#5f7d6b]">{cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover" /> : <Home className="absolute inset-0 m-auto w-8 h-8 text-[#E3CFA3]" />}</div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2"><span className={`text-[10.5px] font-semibold tracking-wide rounded-full px-2 py-0.5 ${x.published ? 'bg-[#E4F3E8] text-[#1E7B3A]' : 'bg-[#EEE] text-[#6E6E73]'}`}>{x.published ? 'LIVE' : 'DRAFT'}</span></div>
+                      <div className="flex items-center gap-2"><span className={`text-[10.5px] font-semibold tracking-wide rounded-full px-2 py-0.5 ${x.published ? 'bg-[#E4F3E8] text-[#1E7B3A]' : 'bg-[#EEE] text-[#6E6E73]'}`}>{x.published ? 'LIVE' : 'DRAFT'}</span><span className="text-[10.5px] font-bold tracking-wide rounded-full px-2 py-0.5" style={{ background: STATUS[asStatus(x.status)].soft, color: STATUS[asStatus(x.status)].text }}>{STATUS[asStatus(x.status)].label}</span></div>
                       <div className="mt-1 text-[16px] font-semibold leading-snug truncate">{x.title}</div>
                       <div className="text-[12.5px] text-[#6E6E73] truncate">{[x.suburb, x.city].filter(Boolean).join(', ') || 'No location yet'}</div>{x.price && <div className="text-[14px] font-semibold text-[#355241]">{x.price}</div>}
                       <div className="mt-1.5 flex gap-3 text-[12px] text-[#424245]"><span className="inline-flex items-center gap-1"><Eye className="w-3.5 h-3.5 text-[#86868B]" />{x.visitors || 0}</span><span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5 text-[#86868B]" />{x.leads || 0} {(x.leads || 0) === 1 ? 'lead' : 'leads'}</span></div>
@@ -242,6 +247,13 @@ export function AgentApp() {
                     <ChevronRight className="w-5 h-5 text-[#C7C7CC] shrink-0" />
                   </button>); })}
               </div>
+              {ls.some((x) => x.lat != null && x.lng != null) && (
+                <section className="rounded-3xl bg-white shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-3 space-y-2.5" data-testid="agent-map">
+                  <div className="px-1"><p className="text-[11px] tracking-[0.14em] font-semibold text-[#8A6D33]">MAP</p><h2 className="text-[19px] font-bold tracking-tight mt-0.5">Your listings on the map</h2><p className="text-[13px] text-[#6E6E73] mt-1">Buyers see these pins on your link. Set For sale, Under offer or Sold inside each listing.</p></div>
+                  <PinMap listings={mapPins} heightClass="h-[440px]" viewLabel="OPEN LISTING" sampleNote={demo ? 'SAMPLE DATA · demo only' : undefined} onView={(p) => { if (p.sample) setMapMsg('This is a sample neighbour listing, there is no page behind it.'); else { const x = ls.find((q) => q.slug === p.slug); if (x) setOpen(x.id); } }} onRequest={(p) => setMapMsg(p.sample ? 'Sample listing: nothing is sent. On a real buyer link this opens WhatsApp to your number with the message ready.' : 'On your buyer link this opens WhatsApp to your number with the message ready.')} />
+                  {mapMsg && <p className="px-1 text-[12.5px] text-[#6E6E73]" data-testid="map-msg">{mapMsg}</p>}
+                </section>
+              )}
               <section className="rounded-3xl bg-gradient-to-b from-white to-[#F3F6F4] shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4" data-testid="living-interface-agent">
                 <p className="text-[11px] tracking-[0.14em] font-semibold text-[#8A6D33]">LIVING INTERFACE</p>
                 <h2 className="text-[19px] font-bold tracking-tight mt-0.5">Six AI employees on every buyer page</h2>

@@ -39,7 +39,7 @@ async function limited(env, req, kind, extra, max, windowMs, record = true) {
   return false;
 }
 const newCode = () => rid(5).toUpperCase().match(/.{1,4}/g).join('-');
-const listingOut = (r) => ({ id: r.id, slug: r.slug, title: r.title, suburb: r.suburb, city: r.city, price: r.price, beds: r.beds, baths: r.baths, size: r.size, lat: r.lat, lng: r.lng, description: r.description, whatsapp: r.whatsapp, published: !!r.published, updated: r.updated });
+const listingOut = (r) => ({ id: r.id, slug: r.slug, title: r.title, suburb: r.suburb, city: r.city, price: r.price, beds: r.beds, baths: r.baths, size: r.size, lat: r.lat, lng: r.lng, description: r.description, whatsapp: r.whatsapp, published: !!r.published, status: ['under_offer', 'sold'].includes(r.status) ? r.status : 'for_sale', updated: r.updated });
 
 export async function onRequest({ request, env, params }) {
   const url = new URL(request.url);
@@ -62,6 +62,12 @@ export async function onRequest({ request, env, params }) {
       if (!l) return bad('not found', 404);
       const r = await env.DB.prepare('SELECT slug, title, suburb, city, price, beds, baths, size FROM listings WHERE user_id = ? AND published = 1 AND id != ? ORDER BY updated DESC LIMIT 60').bind(l.user_id, l.id).all();
       return json({ listings: r.results });
+    }
+    if (path === '/public/pins' && m === 'GET') {
+      const l = await env.DB.prepare('SELECT id, user_id FROM listings WHERE slug = ? AND published = 1').bind(url.searchParams.get('slug') || '').first();
+      if (!l) return bad('not found', 404);
+      const r = await env.DB.prepare('SELECT l.id, l.slug, l.title, l.suburb, l.city, l.price, l.beds, l.baths, l.size, l.lat, l.lng, l.whatsapp, l.status, (SELECT id FROM photos WHERE listing_id = l.id ORDER BY position LIMIT 1) AS cover FROM listings l WHERE l.user_id = ? AND l.published = 1 AND l.lat IS NOT NULL AND l.lng IS NOT NULL ORDER BY l.updated DESC LIMIT 80').bind(l.user_id).all();
+      return json({ pins: r.results.map((x) => ({ slug: x.slug, title: x.title, suburb: x.suburb, city: x.city, price: x.price, beds: x.beds, baths: x.baths, size: x.size, lat: x.lat, lng: x.lng, whatsapp: x.whatsapp, status: ['under_offer', 'sold'].includes(x.status) ? x.status : 'for_sale', coverUrl: x.cover ? '/api/public/photo?id=' + x.cover : null, current: x.id === l.id })) });
     }
     if (path === '/public/nearby' && m === 'GET') {
       const l = await env.DB.prepare('SELECT lat, lng FROM listings WHERE slug = ? AND published = 1').bind(url.searchParams.get('slug') || '').first();
@@ -202,7 +208,7 @@ export async function onRequest({ request, env, params }) {
       }
       if (m === 'PUT') {
         const b = await request.json();
-        await env.DB.prepare('UPDATE listings SET title=?, suburb=?, city=?, price=?, beds=?, baths=?, size=?, lat=?, lng=?, description=?, whatsapp=?, published=?, updated=? WHERE id=? AND user_id=?').bind(str(b.title, 120) || l.title, str(b.suburb, 80), str(b.city, 80), str(b.price, 40), num(b.beds), num(b.baths), num(b.size), num(b.lat), num(b.lng), str(b.description, 1500), str(b.whatsapp, 20), b.published ? 1 : 0, Date.now(), l.id, user.id).run();
+        await env.DB.prepare('UPDATE listings SET title=?, suburb=?, city=?, price=?, beds=?, baths=?, size=?, lat=?, lng=?, description=?, whatsapp=?, published=?, status=?, updated=? WHERE id=? AND user_id=?').bind(str(b.title, 120) || l.title, str(b.suburb, 80), str(b.city, 80), str(b.price, 40), num(b.beds), num(b.baths), num(b.size), num(b.lat), num(b.lng), str(b.description, 1500), str(b.whatsapp, 20), b.published ? 1 : 0, ['for_sale', 'under_offer', 'sold'].includes(b.status) ? b.status : (l.status || 'for_sale'), Date.now(), l.id, user.id).run();
         return json({ ok: true });
       }
       if (m === 'DELETE') {
