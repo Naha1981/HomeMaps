@@ -15,25 +15,35 @@ const ghost = `${btn} border border-[#355241] text-[#EFE9DB]`;
 const TIER: Record<string, string> = { hot: 'bg-[#FBF0D1] text-[#6B4E0C] border-[#C4A052]', warm: 'bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]', cold: 'bg-[#E6EAE7] text-[#3E4641] border-[#C5CCC7]' };
 
 function Auth({ onDone }: { onDone: (u: { name: string; email: string }) => void }) {
-  const [mode, setMode] = useState<'signup' | 'login'>('signup');
-  const [f, setF] = useState({ name: '', email: '', password: '' });
+  const [mode, setMode] = useState<'signup' | 'login' | 'reset'>('signup');
+  const [f, setF] = useState({ name: '', email: '', password: '', code: '' });
+  const [rec, setRec] = useState<{ code: string; user: { name: string; email: string } } | null>(null);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const go = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true);
-    try { const r = await api(`/auth/${mode}`, 'POST', f); onDone(r.user); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+    try { const r = await api(`/auth/${mode}`, 'POST', f); if (r.recoveryCode) setRec({ code: r.recoveryCode, user: r.user }); else onDone(r.user); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
+  if (rec) return (
+    <div className="p-4 max-w-sm mx-auto space-y-3 pt-10">
+      <h1 className="text-2xl font-semibold">Save your recovery code</h1>
+      <p className="text-[13px] text-[#9aa89f]">If you forget your password, this code is the only way back in (we do not send emails yet). It is shown once.</p>
+      <div data-testid="recovery-code" className="p-4 rounded-xl border border-[#C8AE82] text-center text-xl tracking-widest font-mono">{rec.code}</div>
+      <button className={`${gold} w-full`} onClick={() => onDone(rec.user)}>I saved it, continue</button>
+    </div>);
   return (
     <form onSubmit={go} className="p-4 max-w-sm mx-auto space-y-3">
       <p className="text-[11px] tracking-widest text-[#C8AE82] font-semibold pt-6">NAHALABS · PROPERTY VISION</p>
-      <h1 className="text-2xl font-semibold">{mode === 'signup' ? 'Create your agent account' : 'Agent login'}</h1>
+      <h1 className="text-2xl font-semibold">{mode === 'signup' ? 'Create your agent account' : mode === 'reset' ? 'Reset your password' : 'Agent login'}</h1>
       <p className="text-[13px] text-[#9aa89f]">Turn listing photos into a map, a photo tour and a video, then share one link with buyers.</p>
       {mode === 'signup' && <input className={field} placeholder="Your name" aria-label="Your name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" />}
       <input className={field} placeholder="Email" aria-label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" />
-      <input className={field} placeholder="Password (8+ characters)" aria-label="Password" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
+      {mode === 'reset' && <input className={field} placeholder="Recovery code (XXXX-XXXX-XX)" aria-label="Recovery code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} autoComplete="off" />}
+      <input className={field} placeholder={mode === 'reset' ? 'New password (8+ characters)' : 'Password (8+ characters)'} aria-label="Password" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
       {err && <p role="alert" className="text-[13px] text-[#f0c9b0]">{err}</p>}
-      <button className={`${gold} w-full`} disabled={busy}>{busy ? 'Please wait…' : mode === 'signup' ? 'Sign up' : 'Log in'}</button>
+      <button className={`${gold} w-full`} disabled={busy}>{busy ? 'Please wait…' : mode === 'signup' ? 'Sign up' : mode === 'reset' ? 'Reset password' : 'Log in'}</button>
       <button type="button" className="w-full min-h-[44px] text-[13px] text-[#C8AE82] underline" onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setErr(''); }}>{mode === 'signup' ? 'I already have an account' : 'Create an account'}</button>
-      <p className="text-[11px] text-[#7f8f85]">Password reset and email verification are not built yet.</p>
+      {mode === 'login' && <button type="button" className="w-full min-h-[44px] text-[13px] text-[#C8AE82] underline" onClick={() => { setMode('reset'); setErr(''); }}>Forgot password? Use recovery code</button>}
+      <p className="text-[11px] text-[#7f8f85]">Email verification is not built yet. Accounts created before 7 Dec 05:55 have no recovery code.</p>
     </form>
   );
 }

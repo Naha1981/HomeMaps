@@ -28,6 +28,17 @@ async function startSession(env, userId) {
   await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires) VALUES (?,?,?)').bind(await sha(token), userId, Date.now() + 30 * 864e5).run();
   return `pv_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`;
 }
+async function limited(env, req, kind, extra, max, windowMs) {
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  const k = kind + ':' + (await sha(ip + '|' + (extra || ''))).slice(0, 24);
+  const since = Date.now() - windowMs;
+  const r = await env.DB.prepare('SELECT COUNT(*) c FROM attempts WHERE k = ? AND ts > ?').bind(k, since).first();
+  if (r.c >= max) return true;
+  await env.DB.prepare('INSERT INTO attempts (k, ts) VALUES (?,?)').bind(k, Date.now()).run();
+  if (Math.random() < 0.05) await env.DB.prepare('DELETE FROM attempts WHERE ts < ?').bind(Date.now() - 864e5).run();
+  return false;
+}
+const newCode = () => rid(5).toUpperCase().match(/.{1,4}/g).join('-');
 const listingOut = (r) => ({ id: r.id, slug: r.slug, title: r.title, suburb: r.suburb, city: r.city, price: r.price, beds: r.beds, baths: r.baths, size: r.size, lat: r.lat, lng: r.lng, description: r.description, whatsapp: r.whatsapp, published: !!r.published, updated: r.updated });
 
 export async function onRequest({ request, env, params }) {
@@ -79,19 +90,35 @@ export async function onRequest({ request, env, params }) {
       const b = await request.json();
       const email = String(b.email || '').trim().toLowerCase(), name = String(b.name || '').trim().slice(0, 80), pw = String(b.password || '');
       if (!/^[^@\s]{1,64}@[^@\s]{1,200}\.[^@\s]{2,}$/.test(email) || !name || pw.length < 8) return bad('Enter a name, a valid email and a password of 8+ characters.');
-      const salt = rid(16), id = rid();
+      if (await limited(env, request, 'signup', '', 5, 36e5)) return bad('Too many sign-ups from this network. Try again in an hour.', 429);
+      const salt = rid(16), id = rid(), rec = newCode();
       try {
-        await env.DB.prepare('INSERT INTO users (id, email, name, pw_hash, salt, created) VALUES (?,?,?,?,?,?)').bind(id, email, name, await pbkdf2(pw, salt), salt, Date.now()).run();
+        await env.DB.prepare('INSERT INTO users (id, email, name, pw_hash, salt, created, rec_hash) VALUES (?,?,?,?,?,?,?)').bind(id, email, name, await pbkdf2(pw, salt), salt, Date.now(), await pbkdf2(rec.replace(/-/g, ''), salt)).run();
       } catch { return bad('That email already has an account. Log in instead.', 409); }
-      return json({ user: { email, name } }, 200, { 'set-cookie': await startSession(env, id) });
+      return json({ user: { email, name }, recoveryCode: rec }, 200, { 'set-cookie': await startSession(env, id) });
     }
     if (path === '/auth/login' && m === 'POST') {
       const b = await request.json();
-      const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(String(b.email || '').trim().toLowerCase()).first();
+      const em = String(b.email || '').trim().toLowerCase();
+      if (await limited(env, request, 'login', em, 8, 9e5)) return bad('Too many attempts. Wait 15 minutes and try again.', 429);
+      const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(em).first();
       const fake = '00'.repeat(16);
       const h = await pbkdf2(String(b.password || ''), u ? u.salt : fake);
       if (!u || !safeEq(h, u.pw_hash)) return bad('Wrong email or password.', 401);
       return json({ user: { email: u.email, name: u.name } }, 200, { 'set-cookie': await startSession(env, u.id) });
+    }
+    if (path === '/auth/reset' && m === 'POST') {
+      const b = await request.json();
+      const em = String(b.email || '').trim().toLowerCase(), code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), pw = String(b.password || '');
+      if (await limited(env, request, 'reset', em, 5, 9e5)) return bad('Too many attempts. Wait 15 minutes and try again.', 429);
+      if (pw.length < 8) return bad('New password needs 8+ characters.');
+      const u = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(em).first();
+      const h = await pbkdf2(code, u ? u.salt : '00'.repeat(16));
+      if (!u || !u.rec_hash || !safeEq(h, u.rec_hash)) return bad('Email or recovery code is wrong.', 401);
+      const salt = rid(16), rec = newCode();
+      await env.DB.prepare('UPDATE users SET pw_hash = ?, salt = ?, rec_hash = ? WHERE id = ?').bind(await pbkdf2(pw, salt), salt, await pbkdf2(rec.replace(/-/g, ''), salt), u.id).run();
+      await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id).run();
+      return json({ user: { email: u.email, name: u.name }, recoveryCode: rec }, 200, { 'set-cookie': await startSession(env, u.id) });
     }
     if (path === '/auth/logout' && m === 'POST') {
       const t = cookieOf(request, 'pv_session');

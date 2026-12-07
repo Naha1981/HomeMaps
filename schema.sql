@@ -8,3 +8,6 @@ CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, listing
 CREATE INDEX IF NOT EXISTS idx_events_listing ON events(listing_id, sid);
 CREATE TABLE IF NOT EXISTS leads (id TEXT PRIMARY KEY, listing_id TEXT NOT NULL, sid TEXT NOT NULL, name TEXT, phone TEXT, consent_ts INTEGER NOT NULL, summary TEXT);
 CREATE INDEX IF NOT EXISTS idx_leads_listing ON leads(listing_id);
+CREATE TABLE IF NOT EXISTS attempts (k TEXT NOT NULL, ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_attempts ON attempts(k, ts);
+-- run once on the existing db: ALTER TABLE users ADD COLUMN rec_hash TEXT;
