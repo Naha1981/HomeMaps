@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Plus, LogOut, Copy, ArrowLeft, Trash2, Home, Eye, Users, ChevronRight,
   LayoutDashboard, FileText, ChartNoAxesCombined, MapPin, ImagePlus, Sparkles,
-  CheckCircle2, ArrowUpRight, Search, Sun, Building2, MessageSquareText,
+  CheckCircle2, ArrowUpRight, Building2, MessageSquareText,
 } from 'lucide-react';
 import { ThemeToggle } from './ThemeProvider';
 import { BOT_META } from './LivingInterface';
@@ -397,7 +397,6 @@ export function AgentApp() {
             {navItem('insights', 'Buyer insights', ChartNoAxesCombined)}
           </nav>
           <div className="pv-sidebar-bottom">
-            <ThemeToggle />
             <a className="pv-logout" href="mailto:ai-solutions@nahalabs.co.za"><MessageSquareText className="w-4 h-4" />Contact NahaLabs</a>
             <button type="button" onClick={logout} className="pv-logout"><LogOut className="w-4 h-4" />Sign out</button>
             <div className="pv-user-row">
@@ -415,7 +414,7 @@ export function AgentApp() {
             </div>
             <div className="pv-topbar-actions">
               <span className="hidden sm:inline text-[11px] font-semibold text-[var(--pv-muted)]">{user.name}</span>
-              <div className="hidden md:block"><ThemeToggle compact /></div>
+              <ThemeToggle compact />
               <div className="pv-user-avatar sm:hidden">{initial}</div>
               <button type="button" onClick={logout} className="pv-secondary-btn"><LogOut className="w-3.5 h-3.5" /><span className="hidden sm:inline">Sign out</span></button>
             </div>
