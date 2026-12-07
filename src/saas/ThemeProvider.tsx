@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
 
 export type AppTheme = 'light' | 'dark';
 interface ThemeContextValue { theme: AppTheme; toggleTheme: () => void }
@@ -35,7 +36,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
       className={`pv-theme-toggle ${compact ? 'pv-theme-toggle-compact' : ''}`}
       data-testid="theme-toggle"
     >
-      <span className="pv-theme-toggle-icon" aria-hidden="true">{theme === 'light' ? '☾' : '☀'}</span>
+      <span className="pv-theme-toggle-icon" aria-hidden="true">{theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}</span>
       {!compact && <span>{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>}
     </button>
   );
