@@ -275,66 +275,244 @@ function Leads({ id, wa }: { id: string; wa: string }) {
 
 export function AgentApp() {
   const [user, setUser] = useState<{ name: string; email: string } | null | undefined>(undefined);
-  const [ls, setLs] = useState<L[]>([]); const [open, setOpen] = useState<string | null>(null); const [err, setErr] = useState('');
-  const [mapMsg, setMapMsg] = useState(''); const demo = isDemo();
-  const refresh = useCallback(async () => { try { const r = await api('/listings'); setLs(r.listings); } catch (e: any) { setErr(e.message); } }, []);
-  const mapPins: PinListing[] = React.useMemo(() => [...ls.filter((x) => x.lat != null && x.lng != null).map((x) => ({ slug: x.slug, title: x.title, suburb: x.suburb, city: x.city, price: x.price, beds: x.beds, baths: x.baths, size: x.size, lat: x.lat as number, lng: x.lng as number, status: asStatus(x.status), coverUrl: x.coverUrl || (x.cover ? `/api/photos/${x.cover}` : null), whatsapp: x.whatsapp })), ...(demo ? SAMPLE_PINS : [])], [ls, demo]);
+  const [ls, setLs] = useState<L[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const [mapMsg, setMapMsg] = useState('');
+  const [view, setView] = useState<'overview' | 'listings' | 'insights'>('overview');
+  const demo = isDemo();
+  const refresh = useCallback(async () => {
+    try { const r = await api('/listings'); setLs(r.listings); setErr(''); }
+    catch (e: any) { setErr(e.message); }
+  }, []);
+  const mapPins: PinListing[] = React.useMemo(() => [
+    ...ls.filter((x) => x.lat != null && x.lng != null).map((x) => ({
+      slug: x.slug, title: x.title, suburb: x.suburb, city: x.city, price: x.price,
+      beds: x.beds, baths: x.baths, size: x.size, lat: x.lat as number, lng: x.lng as number,
+      status: asStatus(x.status), coverUrl: x.coverUrl || (x.cover ? `/api/photos/${x.cover}` : null), whatsapp: x.whatsapp
+    })),
+    ...(demo ? SAMPLE_PINS : [])
+  ], [ls, demo]);
   useEffect(() => { api('/me').then((r) => setUser(r.user)).catch(() => setUser(null)); }, []);
   useEffect(() => { if (user) refresh(); }, [user, refresh]);
-  const create = async () => { setErr(''); try { const r = await api('/listings', 'POST', { title: 'New listing' }); await refresh(); setOpen(r.id); } catch (e: any) { setErr(e.message); } };
-  const logout = async () => { await api('/auth/logout', 'POST'); setUser(null); setOpen(null); setLs([]); };
-  const totalLeads = ls.reduce((a, x) => a + (x.leads || 0), 0); const totalVis = ls.reduce((a, x) => a + (x.visitors || 0), 0);
+
+  const create = async () => {
+    setErr('');
+    try { const r = await api('/listings', 'POST', { title: 'New listing' }); await refresh(); setOpen(r.id); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const logout = async () => {
+    await api('/auth/logout', 'POST');
+    setUser(null); setOpen(null); setLs([]); setView('overview');
+  };
+  const totalLeads = ls.reduce((a, x) => a + (x.leads || 0), 0);
+  const totalVis = ls.reduce((a, x) => a + (x.visitors || 0), 0);
+  const liveCount = ls.filter((x) => x.published).length;
+  const draftCount = ls.length - liveCount;
+  const mappedCount = ls.filter((x) => x.lat != null && x.lng != null).length;
+  const leadRate = totalVis > 0 ? `${((totalLeads / totalVis) * 100).toFixed(1)}%` : '—';
+  const initial = (user?.name || user?.email || 'A').trim().charAt(0).toUpperCase();
+  const firstName = (user?.name || 'there').trim().split(/\s+/)[0];
+  const title = view === 'overview' ? 'Overview' : view === 'listings' ? 'Listings' : 'Insights';
+
+  const openListing = (id: string) => setOpen(id);
+  const navItem = (key: 'overview' | 'listings' | 'insights', label: string, Icon: React.ComponentType<{ className?: string }>) => (
+    <button type="button" className="pv-nav-item" aria-current={view === key ? 'page' : undefined} onClick={() => { setOpen(null); setView(key); }} key={key}>
+      <Icon />{label}
+    </button>
+  );
+  const listingTable = (items: L[]) => (
+    <div className="pv-table-wrap">
+      <table className="pv-table">
+        <thead><tr><th>Property</th><th>Publishing</th><th>Views</th><th>Enquiries</th><th></th></tr></thead>
+        <tbody>
+          {items.map((x) => {
+            const cover = x.coverUrl || (x.cover ? `/api/photos/${x.cover}` : null);
+            return (
+              <tr key={x.id}>
+                <td>
+                  <button type="button" className="flex items-center gap-3 min-w-[210px] text-left" onClick={() => openListing(x.id)} data-testid="listing-card">
+                    {cover ? <img src={cover} alt="" className="pv-list-thumb" /> : <span className="pv-list-thumb grid place-items-center"><Home className="w-4 h-4 text-[var(--pv-subtle)]" /></span>}
+                    <span className="min-w-0"><strong className="pv-list-title block">{x.title}</strong><span className="pv-list-sub block">{[x.suburb, x.city].filter(Boolean).join(', ') || 'Location not set'}</span></span>
+                  </button>
+                </td>
+                <td><span className={`pv-status ${x.published ? 'pv-status-live' : 'pv-status-draft'}`}>{x.published ? 'Published' : 'Draft'}</span></td>
+                <td>{x.visitors || 0}</td>
+                <td>{x.leads || 0}</td>
+                <td><button type="button" className="pv-row-action" onClick={() => openListing(x.id)}>Manage</button></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+  const emptyState = (
+    <div className="pv-empty">
+      <span className="pv-empty-icon"><Building2 className="w-5 h-5" /></span>
+      <h2>Your first property starts here.</h2>
+      <p>Create a listing, add the property's real photographs and location, then publish one shareable buyer page. You can update it at any time.</p>
+      <button type="button" className="pv-primary-btn" onClick={create}><Plus className="w-4 h-4" />Create your first listing</button>
+    </div>
+  );
+  const valuePanel = (
+    <section className="pv-value-panel" data-testid="buyer-experience-value">
+      <h2>A better buyer experience, from one link.</h2>
+      <p>Help buyers explore the property and its surroundings before they contact you. You stay in control of the listing and the conversations.</p>
+      <div className="pv-value-feature"><MapPin /><div><strong>Location exploration</strong><span>Interactive map, nearby places and routes using open map data.</span></div></div>
+      <div className="pv-value-feature"><ImagePlus /><div><strong>Room-led photo experience</strong><span>Organised agent photos, cinematic tours and optional depth effects.</span></div></div>
+      <div className="pv-value-feature"><Sparkles /><div><strong>Six focused AI assistants</strong><span>Property, valuation, finance, location, viewing and sales support.</span></div></div>
+      <div className="pv-value-feature"><Users /><div><strong>Consent-led enquiries</strong><span>See aggregate buyer activity and receive contact details only when buyers share them.</span></div></div>
+    </section>
+  );
+  const tasks = ls.flatMap((x) => {
+    const missing: string[] = [];
+    if (!x.cover && !x.coverUrl) missing.push('Add property photographs');
+    if (x.lat == null || x.lng == null) missing.push('Set the property location');
+    if (!x.whatsapp) missing.push('Add your WhatsApp contact');
+    if (!x.published) missing.push('Publish the buyer page');
+    return missing.slice(0, 2).map((task) => ({ id: x.id, title: x.title, task }));
+  }).slice(0, 4);
+
+  if (user === undefined) return <div className="pv-agent-app pv-loading">Preparing your workspace…</div>;
+  if (user === null) return <div className="pv-agent-app"><Auth onDone={setUser} /></div>;
+
   return (
-    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F] antialiased">
-      {isDemo() && <div data-testid="demo-banner" className="px-4 py-2.5 bg-[#355241] text-white text-[12.5px] text-center">Demo with sample data. Nothing here is saved or sent. <a className="underline font-semibold text-[#E3CFA3]" href="?view=agent">Create a real account</a></div>}
-      {user === undefined && <p className="p-6">Loading…</p>}
-      {user === null && <Auth onDone={setUser} />}
-      {user && (
-        <>
-          <header className="sticky top-0 z-30 px-4 py-2.5 bg-white/80 backdrop-blur-xl border-b border-black/[0.06] flex items-center justify-between">
-            <div className="leading-tight"><img src="https://www.nahalabs.co.za/nahalabs-logo.svg" alt="NahaLabs" className="h-7 w-auto" /><p className="mt-0.5 text-[11.5px] text-[#6E6E73]"><span className="tracking-[0.12em] font-semibold text-[#8A6D33]">PROPERTY VISION</span> · {user.name}</p></div>
-            <button type="button" onClick={logout} aria-label="Log out" className="min-h-[44px] px-3 inline-flex items-center gap-1.5 text-[13px] text-[#6E6E73]"><LogOut className="w-4 h-4" />Log out</button>
+    <div className="pv-agent-app">
+      {demo && <div className="pv-demo-banner" data-testid="demo-banner">You are exploring sample data. Nothing here is saved or sent. <a className="underline font-bold" href="?view=agent">Create a real account</a></div>}
+      <div className="pv-app-frame">
+        <aside className="pv-sidebar" aria-label="Workspace navigation">
+          <div className="pv-brand">
+            <div className="pv-brand-mark">PV</div>
+            <div><div className="pv-brand-name">Property Vision</div><div className="pv-brand-caption">Agent workspace</div></div>
+          </div>
+          <div className="pv-workspace-chip">
+            <div className="pv-workspace-label">Workspace</div>
+            <div className="pv-workspace-name">My property business</div>
+          </div>
+          <div className="pv-nav-label">Manage your business</div>
+          <nav className="pv-sidebar-nav">
+            {navItem('overview', 'Overview', LayoutDashboard)}
+            {navItem('listings', 'Listings', FileText)}
+            {navItem('insights', 'Buyer insights', ChartNoAxesCombined)}
+          </nav>
+          <div className="pv-sidebar-bottom">
+            <ThemeToggle />
+            <a className="pv-logout" href="mailto:ai-solutions@nahalabs.co.za"><MessageSquareText className="w-4 h-4" />Contact NahaLabs</a>
+            <button type="button" onClick={logout} className="pv-logout"><LogOut className="w-4 h-4" />Sign out</button>
+            <div className="pv-user-row">
+              <div className="pv-user-avatar">{initial}</div>
+              <div className="pv-user-meta"><div className="pv-user-name">{user.name}</div><div className="pv-user-email">{user.email}</div></div>
+            </div>
+          </div>
+        </aside>
+
+        <div className="pv-main-area">
+          <header className="pv-topbar">
+            <div>
+              <div className="pv-topbar-kicker">Property Vision / Workspace</div>
+              <div className="pv-topbar-title">{open ? 'Listing editor' : title}</div>
+            </div>
+            <div className="pv-topbar-actions">
+              <span className="hidden sm:inline text-[11px] font-semibold text-[var(--pv-muted)]">{user.name}</span>
+              <div className="hidden md:block"><ThemeToggle compact /></div>
+              <div className="pv-user-avatar sm:hidden">{initial}</div>
+              <button type="button" onClick={logout} className="pv-secondary-btn"><LogOut className="w-3.5 h-3.5" /><span className="hidden sm:inline">Sign out</span></button>
+            </div>
           </header>
-          {open ? <Editor id={open} onBack={() => { setOpen(null); refresh(); }} /> : (
-            <main className="px-4 pt-5 pb-10 max-w-xl mx-auto space-y-5">
-              <div className="flex items-end justify-between gap-3">
-                <div><h1 className="text-[28px] leading-8 font-bold tracking-tight">Your listings</h1><p className="text-[13.5px] text-[#6E6E73] mt-1" data-testid="stats">{ls.length} {ls.length === 1 ? 'listing' : 'listings'} · {totalVis} {totalVis === 1 ? 'visitor' : 'visitors'} · {totalLeads} {totalLeads === 1 ? 'lead' : 'leads'}</p></div>
-                <button type="button" className={`${gold} inline-flex items-center gap-1.5 shrink-0`} onClick={create}><Plus className="w-4 h-4" />New</button>
-              </div>
-              {err && <p role="alert" className="text-[13px] text-[#B3261E]">{err}</p>}
-              {ls.length === 0 && <div className="rounded-3xl bg-white shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-6 text-center"><Home className="w-8 h-8 mx-auto text-[#355241]" /><p className="mt-2 text-[15px] font-semibold">No listings yet</p><p className="text-[13px] text-[#6E6E73] mt-1">Create one, add photos, set the map location, publish, then share the link with buyers.</p></div>}
-              <div className="space-y-3">
-                {ls.map((x) => { const cover = x.coverUrl || (x.cover ? `/api/photos/${x.cover}` : null); return (
-                  <button key={x.id} type="button" onClick={() => setOpen(x.id)} data-testid="listing-card" className="w-full text-left rounded-3xl bg-white shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-3 flex gap-3.5 items-center active:scale-[0.99] transition">
-                    <div className="relative w-[92px] h-[92px] shrink-0 rounded-2xl overflow-hidden bg-gradient-to-br from-[#355241] to-[#5f7d6b]">{cover ? <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover" /> : <Home className="absolute inset-0 m-auto w-8 h-8 text-[#E3CFA3]" />}</div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2"><span className={`text-[10.5px] font-semibold tracking-wide rounded-full px-2 py-0.5 ${x.published ? 'bg-[#E4F3E8] text-[#1E7B3A]' : 'bg-[#EEE] text-[#6E6E73]'}`}>{x.published ? 'LIVE' : 'DRAFT'}</span><span className="text-[10.5px] font-bold tracking-wide rounded-full px-2 py-0.5" style={{ background: STATUS[asStatus(x.status)].soft, color: STATUS[asStatus(x.status)].text }}>{STATUS[asStatus(x.status)].label}</span></div>
-                      <div className="mt-1 text-[16px] font-semibold leading-snug truncate">{x.title}</div>
-                      <div className="text-[12.5px] text-[#6E6E73] truncate">{[x.suburb, x.city].filter(Boolean).join(', ') || 'No location yet'}</div>{x.price && <div className="text-[14px] font-semibold text-[#355241]">{x.price}</div>}
-                      <div className="mt-1.5 flex gap-3 text-[12px] text-[#424245]"><span className="inline-flex items-center gap-1"><Eye className="w-3.5 h-3.5 text-[#86868B]" />{x.visitors || 0}</span><span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5 text-[#86868B]" />{x.leads || 0} {(x.leads || 0) === 1 ? 'lead' : 'leads'}</span></div>
-                    </div>
-                    <ChevronRight className="w-5 h-5 text-[#C7C7CC] shrink-0" />
-                  </button>); })}
-              </div>
-              {ls.some((x) => x.lat != null && x.lng != null) && (
-                <section className="rounded-3xl bg-white shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-3 space-y-2.5" data-testid="agent-map">
-                  <div className="px-1"><p className="text-[11px] tracking-[0.14em] font-semibold text-[#8A6D33]">MAP</p><h2 className="text-[19px] font-bold tracking-tight mt-0.5">Your listings on the map</h2><p className="text-[13px] text-[#6E6E73] mt-1">Buyers see these pins on your link. Set For sale, Under offer or Sold inside each listing.</p></div>
-                  <PinMap listings={mapPins} heightClass="h-[440px]" viewLabel="OPEN LISTING" sampleNote={demo ? 'SAMPLE DATA · demo only' : undefined} onView={(p) => { if (p.sample) setMapMsg('This is a sample neighbour listing, there is no page behind it.'); else { const x = ls.find((q) => q.slug === p.slug); if (x) setOpen(x.id); } }} onRequest={(p) => setMapMsg(p.sample ? 'Sample listing: nothing is sent. On a real buyer link this opens WhatsApp to your number with the message ready.' : 'On your buyer link this opens WhatsApp to your number with the message ready.')} />
-                  {mapMsg && <p className="px-1 text-[12.5px] text-[#6E6E73]" data-testid="map-msg">{mapMsg}</p>}
-                </section>
-              )}
-              <section className="rounded-3xl bg-gradient-to-b from-white to-[#F3F6F4] shadow-[0_8px_30px_rgba(0,0,0,0.06)] p-4" data-testid="living-interface-agent">
-                <p className="text-[11px] tracking-[0.14em] font-semibold text-[#8A6D33]">LIVING INTERFACE</p>
-                <h2 className="text-[19px] font-bold tracking-tight mt-0.5">Six AI employees on every buyer page</h2>
-                <p className="text-[13px] text-[#6E6E73] mt-1">Plus neighbourhood information and a saved shortlist. Publish a listing and share its link.</p>
-                <div className="grid grid-cols-2 gap-2.5 mt-3.5">
-                  {BOT_META.map((b) => (<div key={b.id} className="rounded-2xl bg-white shadow-[0_1px_10px_rgba(0,0,0,0.06)] p-3"><div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: b.tint }}><b.Icon className="w-5 h-5 text-white" /></div><p className="mt-2 text-[14px] font-semibold">{b.name}</p><p className="text-[12px] leading-snug text-[#6E6E73]">{b.agentRole}</p></div>))}
+          <nav className="pv-mobile-nav" aria-label="Workspace navigation">
+            {navItem('overview', 'Overview', LayoutDashboard)}
+            {navItem('listings', 'Listings', FileText)}
+            {navItem('insights', 'Insights', ChartNoAxesCombined)}
+          </nav>
+
+          {open ? (
+            <main className="pv-main-content">
+              <Editor id={open} onBack={() => { setOpen(null); refresh(); }} />
+            </main>
+          ) : view === 'overview' ? (
+            <main className="pv-main-content">
+              <div className="pv-page-heading">
+                <div>
+                  <div className="pv-eyebrow">Your workspace</div>
+                  <h1>Good morning, {firstName}.</h1>
+                  <p>Keep your properties ready to share, understand buyer interest and make the next follow-up count.</p>
                 </div>
+                <button type="button" className="pv-primary-btn" onClick={create}><Plus className="w-4 h-4" />New listing</button>
+              </div>
+              {err && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{err}</p>}
+              <section className="pv-metrics" aria-label="Business performance" data-testid="agent-metrics">
+                <div className="pv-metric"><div className="pv-metric-top"><span>Total listings</span><span className="pv-metric-icon"><Building2 className="w-4 h-4" /></span></div><div className="pv-metric-value">{ls.length}</div><div className="pv-metric-note">{liveCount} published · {draftCount} drafts</div></div>
+                <div className="pv-metric"><div className="pv-metric-top"><span>Buyer visits</span><span className="pv-metric-icon"><Eye className="w-4 h-4" /></span></div><div className="pv-metric-value">{totalVis}</div><div className="pv-metric-note">Recorded across your listings</div></div>
+                <div className="pv-metric"><div className="pv-metric-top"><span>Enquiries</span><span className="pv-metric-icon"><Users className="w-4 h-4" /></span></div><div className="pv-metric-value">{totalLeads}</div><div className="pv-metric-note">Buyers who shared their details</div></div>
+                <div className="pv-metric"><div className="pv-metric-top"><span>Enquiry rate</span><span className="pv-metric-icon"><ChartNoAxesCombined className="w-4 h-4" /></span></div><div className="pv-metric-value">{leadRate}</div><div className="pv-metric-note">Enquiries divided by recorded visits</div></div>
               </section>
+              {ls.length === 0 ? (
+                <section className="pv-panel mb-4">{emptyState}</section>
+              ) : (
+                <div className="pv-grid-main">
+                  <div className="space-y-4 min-w-0">
+                    <section className="pv-panel">
+                      <div className="pv-panel-header"><div><div className="pv-panel-title">Your listings</div><div className="pv-panel-subtitle">A clear view of what's live and where buyers are engaging.</div></div><button type="button" className="pv-row-action" onClick={() => setView('listings')}>View all</button></div>
+                      {listingTable(ls.slice(0, 5))}
+                    </section>
+                    {mappedCount > 0 && (
+                      <section className="pv-panel overflow-hidden" data-testid="agent-map">
+                        <div className="pv-panel-header"><div><div className="pv-panel-title">Your property locations</div><div className="pv-panel-subtitle">{mappedCount} listing{mappedCount === 1 ? '' : 's'} with map coordinates.</div></div></div>
+                        <div className="p-3"><PinMap listings={mapPins} heightClass="h-[330px]" viewLabel="OPEN LISTING" sampleNote={demo ? 'SAMPLE DATA · demo only' : undefined} onView={(p) => { if (p.sample) setMapMsg('This is sample neighbour data.'); else { const x = ls.find((q) => q.slug === p.slug); if (x) setOpen(x.id); } }} onRequest={(p) => setMapMsg(p.sample ? 'Sample listing: no message is sent.' : 'Open this listing to check its buyer contact settings.')} /></div>
+                        {mapMsg && <p className="px-4 pb-3 text-[10px] text-[var(--pv-muted)]">{mapMsg}</p>}
+                      </section>
+                    )}
+                  </div>
+                  <div className="space-y-4">
+                    {valuePanel}
+                    <section className="pv-panel">
+                      <div className="pv-panel-header"><div><div className="pv-panel-title">Ready for the next step?</div><div className="pv-panel-subtitle">Small improvements that make a buyer page more useful.</div></div></div>
+                      <div className="pv-panel-body">
+                        {tasks.length === 0 ? <div className="pv-task"><CheckCircle2 /><span>Your listings have the key setup details. Keep them current as properties change.</span></div> : <div className="pv-task-list">{tasks.map((task, i) => <button type="button" key={`${task.id}-${task.task}-${i}`} className="pv-task text-left" onClick={() => openListing(task.id)}><ArrowUpRight /><span><strong className="block">{task.task}</strong><span className="text-[var(--pv-muted)]">{task.title}</span></span></button>)}</div>}
+                      </div>
+                    </section>
+                  </div>
+                </div>
+              )}
+            </main>
+          ) : view === 'listings' ? (
+            <main className="pv-main-content">
+              <div className="pv-page-heading">
+                <div><div className="pv-eyebrow">Property portfolio</div><h1>Listings</h1><p>Manage details, photographs, maps, buyer pages and enquiries from one place.</p></div>
+                <button type="button" className="pv-primary-btn" onClick={create}><Plus className="w-4 h-4" />New listing</button>
+              </div>
+              {err && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{err}</p>}
+              {ls.length === 0 ? <section className="pv-panel">{emptyState}</section> : <section className="pv-panel"><div className="pv-panel-header"><div><div className="pv-panel-title">All properties</div><div className="pv-panel-subtitle">{ls.length} listing{ls.length === 1 ? '' : 's'} in this workspace.</div></div><span className="text-[10px] text-[var(--pv-muted)]">{liveCount} published</span></div>{listingTable(ls)}</section>}
+            </main>
+          ) : (
+            <main className="pv-main-content">
+              <div className="pv-page-heading"><div><div className="pv-eyebrow">Performance</div><h1>Buyer insights</h1><p>Understand which listings are attracting attention and where enquiries are being generated.</p></div></div>
+              <section className="pv-metrics" aria-label="Buyer insights">
+                <div className="pv-metric"><div className="pv-metric-top"><span>Buyer visits</span><span className="pv-metric-icon"><Eye className="w-4 h-4" /></span></div><div className="pv-metric-value">{totalVis}</div><div className="pv-metric-note">Recorded across published buyer pages</div></div>
+                <div className="pv-metric"><div className="pv-metric-top"><span>Enquiries</span><span className="pv-metric-icon"><Users className="w-4 h-4" /></span></div><div className="pv-metric-value">{totalLeads}</div><div className="pv-metric-note">Buyer details shared with consent</div></div>
+                <div className="pv-metric"><div className="pv-metric-top"><span>Enquiry rate</span><span className="pv-metric-icon"><ChartNoAxesCombined className="w-4 h-4" /></span></div><div className="pv-metric-value">{leadRate}</div><div className="pv-metric-note">Enquiries divided by recorded visits</div></div>
+                <div className="pv-metric"><div className="pv-metric-top"><span>Mapped listings</span><span className="pv-metric-icon"><MapPin className="w-4 h-4" /></span></div><div className="pv-metric-value">{mappedCount}</div><div className="pv-metric-note">Properties with a saved map location</div></div>
+              </section>
+              <section className="pv-panel">
+                <div className="pv-panel-header"><div><div className="pv-panel-title">Listing performance</div><div className="pv-panel-subtitle">Ranked by recorded visits. No visitor or enquiry figures are estimated.</div></div></div>
+                {ls.length === 0 ? emptyState : <div className="divide-y divide-[var(--pv-border)]">
+                  {[...ls].sort((a, b) => (b.visitors || 0) - (a.visitors || 0)).map((x) => {
+                    const max = Math.max(1, ...ls.map((it) => it.visitors || 0));
+                    const percent = Math.min(100, ((x.visitors || 0) / max) * 100);
+                    return <div className="px-5 py-4 grid grid-cols-[minmax(0,1fr)_70px_70px] gap-4 items-center" key={x.id}>
+                      <div className="min-w-0"><button type="button" className="text-left text-[11px] font-bold text-[var(--pv-text)] truncate max-w-full" onClick={() => openListing(x.id)}>{x.title}</button><div className="pv-insight-bar mt-2"><span style={{ width: `${percent}%` }} /></div><div className="text-[9px] text-[var(--pv-muted)] mt-1">{x.published ? 'Published' : 'Draft'}</div></div>
+                      <div className="text-right"><div className="text-[15px] font-bold tabular-nums text-[var(--pv-text)]">{x.visitors || 0}</div><div className="text-[9px] text-[var(--pv-muted)]">Visits</div></div>
+                      <div className="text-right"><div className="text-[15px] font-bold tabular-nums text-[var(--pv-text)]">{x.leads || 0}</div><div className="text-[9px] text-[var(--pv-muted)]">Enquiries</div></div>
+                    </div>;
+                  })}
+                </div>}
+              </section>
+              <p className="mt-4 max-w-3xl text-[10px] leading-relaxed text-[var(--pv-muted)]">These are aggregate counts currently available in your workspace. Buyer contact information is shown only when a buyer submits it with consent. This page does not yet provide time-series analytics or appointment outcomes.</p>
             </main>
           )}
-        </>
-      )}
+        </div>
+      </div>
     </div>
   );
 }
