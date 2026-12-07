@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, LogOut, Copy, ArrowLeft, Trash2, Home, Eye, Users, ChevronRight } from 'lucide-react';
+import {
+  Plus, LogOut, Copy, ArrowLeft, Trash2, Home, Eye, Users, ChevronRight,
+  LayoutDashboard, FileText, ChartNoAxesCombined, MapPin, ImagePlus, Sparkles,
+  CheckCircle2, ArrowUpRight, Search, Sun, Building2, MessageSquareText,
+} from 'lucide-react';
+import { ThemeToggle } from './ThemeProvider';
 import { BOT_META } from './LivingInterface';
 import { PinMap } from './PinMap';
 import { STATUS, SAMPLE_PINS, asStatus, PinListing, PinStatus } from './samplePins';
@@ -28,34 +33,90 @@ function Auth({ onDone }: { onDone: (u: { name: string; email: string }) => void
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const go = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true);
-    try { const r = await api(`/auth/${mode}`, 'POST', f); if (r.recoveryCode) setRec({ code: r.recoveryCode, user: r.user }); else onDone(r.user); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+    try {
+      const r = await api(`/auth/${mode}`, 'POST', f);
+      if (r.recoveryCode) setRec({ code: r.recoveryCode, user: r.user });
+      else onDone(r.user);
+    } catch (x: any) { setErr(x.message); }
+    finally { setBusy(false); }
   };
-  if (rec) return (
-    <div className="p-4 max-w-sm mx-auto space-y-3 pt-10">
-      <h1 className="text-2xl font-semibold">Save your recovery code</h1>
-      <p className="text-[13px] text-[#6E6E73]">If you forget your password, this code is the only way back in (we do not send emails yet). It is shown once.</p>
-      <div data-testid="recovery-code" className="p-4 rounded-xl border border-[#C8AE82] text-center text-xl tracking-widest font-mono">{rec.code}</div>
-      <button className={`${gold} w-full`} onClick={() => onDone(rec.user)}>I saved it, continue</button>
-    </div>);
   return (
-    <form onSubmit={go} className="p-4 max-w-sm mx-auto space-y-3">
-      <p className="text-[11px] tracking-widest text-[#8A6D33] font-semibold pt-6">NAHALABS · PROPERTY VISION</p>
-      <h1 className="text-2xl font-semibold">{mode === 'signup' ? 'Create your agent account' : mode === 'reset' ? 'Reset your password' : 'Agent login'}</h1>
-      <p className="text-[13px] text-[#6E6E73]">Turn listing photos into a map, a photo tour and a video, then share one link with buyers.</p>
-      <div className="rounded-2xl bg-white shadow-[0_2px_16px_rgba(0,0,0,0.06)] p-3.5 text-[12.5px] text-[#424245] space-y-1" data-testid="living-interface-pitch"><p className="font-semibold text-[#8A6D33]">Living Interface</p><p>Every buyer page also gets neighbourhood information, a saved shortlist and six AI employees: PropertyBot, ValuationBot, FinanceBot, LocationBot, ViewingBot and SalesBot.</p><p>Sold to estate agencies, property developers and property portals. For a team or portal rollout, email <a className="underline" href="mailto:ai-solutions@nahalabs.co.za">ai-solutions@nahalabs.co.za</a>.</p></div>
-      {mode === 'signup' && <input className={field} placeholder="Your name" aria-label="Your name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" />}
-      <input className={field} placeholder="Email" aria-label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" />
-      {mode === 'reset' && <input className={field} placeholder="Recovery code (XXXX-XXXX-XX)" aria-label="Recovery code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} autoComplete="off" />}
-      <input className={field} placeholder={mode === 'reset' ? 'New password (8+ characters)' : 'Password (8+ characters)'} aria-label="Password" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
-      {err && <p role="alert" className="text-[13px] text-[#B3261E]">{err}</p>}
-      <button className={`${gold} w-full`} disabled={busy}>{busy ? 'Please wait…' : mode === 'signup' ? 'Sign up' : mode === 'reset' ? 'Reset password' : 'Log in'}</button>
-      <button type="button" className="w-full min-h-[44px] text-[13px] text-[#8A6D33] underline" onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setErr(''); }}>{mode === 'signup' ? 'I already have an account' : 'Create an account'}</button>
-      {mode === 'login' && <button type="button" className="w-full min-h-[44px] text-[13px] text-[#8A6D33] underline" onClick={() => { setMode('reset'); setErr(''); }}>Forgot password? Use recovery code</button>}
-      <p className="text-[11px] text-[#86868B]">Email verification is not built yet. Accounts created before 7 Dec 05:55 have no recovery code.</p>
-    </form>
+    <div className="pv-auth-layout">
+      <aside className="pv-auth-story">
+        <div className="pv-auth-brand">
+          <div className="pv-auth-brand-mark">PV</div>
+          <div><div className="pv-auth-brand-name">Property Vision</div><div className="pv-auth-brand-sub">A NahaLabs product</div></div>
+        </div>
+        <div className="pv-auth-copy">
+          <h1>Make every property easier to understand — and easier to enquire about.</h1>
+          <p>Give buyers more than a listing page. Give them an interactive way to explore the home, understand the location and ask better questions.</p>
+          <div className="pv-auth-feature">
+            <MapPin />
+            <div><strong>Location that buyers can explore</strong><span>Interactive maps, nearby places and routes around each published property.</span></div>
+          </div>
+          <div className="pv-auth-feature">
+            <ImagePlus />
+            <div><strong>Room photos that tell a clearer story</strong><span>Organise real uploaded photos, create a cinematic tour and offer a depth-based look-around effect.</span></div>
+          </div>
+          <div className="pv-auth-feature">
+            <MessageSquareText />
+            <div><strong>Helpful assistants on the buyer page</strong><span>Six focused assistants for property questions, finance, location, valuation and viewing requests.</span></div>
+          </div>
+        </div>
+        <div className="pv-auth-foot">PROPERTY VISION · INTELLIGENT PROPERTY EXPERIENCE</div>
+      </aside>
+      <main className="pv-auth-form-side">
+        <div className="pv-auth-top"><ThemeToggle /></div>
+        <section className="pv-auth-card">
+          {rec ? (
+            <>
+              <h2>Keep your recovery code safe.</h2>
+              <p>This code is shown once. Store it somewhere safe; it is currently the only way to reset a forgotten password.</p>
+              <div data-testid="recovery-code" className="my-6 rounded-xl border border-[var(--pv-gold)] bg-[var(--pv-surface-soft)] px-4 py-5 text-center text-xl tracking-[.22em] font-mono">{rec.code}</div>
+              <button className="pv-auth-submit" type="button" onClick={() => onDone(rec.user)}>I saved it — continue</button>
+            </>
+          ) : (
+            <>
+              <h2>{mode === 'signup' ? 'Create your agent account' : mode === 'reset' ? 'Reset your password' : 'Welcome back'}</h2>
+              <p>{mode === 'signup' ? 'Set up your workspace and publish your first interactive property experience.' : mode === 'reset' ? 'Enter your email, recovery code and a new password.' : 'Sign in to manage your listings and understand buyer activity.'}</p>
+              <form onSubmit={go} className="pv-auth-form">
+                {mode === 'signup' && (
+                  <label className="grid gap-1.5 text-[11px] font-bold text-[var(--pv-text)]">
+                    Your name
+                    <input className="pv-auth-field" placeholder="e.g. Thandi Mokoena" aria-label="Your name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" required />
+                  </label>
+                )}
+                <label className="grid gap-1.5 text-[11px] font-bold text-[var(--pv-text)]">
+                  Work email
+                  <input className="pv-auth-field" placeholder="you@agency.co.za" aria-label="Email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" required />
+                </label>
+                {mode === 'reset' && (
+                  <label className="grid gap-1.5 text-[11px] font-bold text-[var(--pv-text)]">
+                    Recovery code
+                    <input className="pv-auth-field" placeholder="XXXX-XXXX-XX" aria-label="Recovery code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} autoComplete="off" required />
+                  </label>
+                )}
+                <label className="grid gap-1.5 text-[11px] font-bold text-[var(--pv-text)]">
+                  {mode === 'reset' ? 'New password' : 'Password'}
+                  <input className="pv-auth-field" placeholder="At least 8 characters" aria-label="Password" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} required />
+                </label>
+                {err && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2.5 text-[11px] text-red-700">{err}</p>}
+                <button className="pv-auth-submit mt-1" disabled={busy}>{busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'reset' ? 'Reset password' : 'Sign in'}</button>
+              </form>
+              <div className="pv-auth-switch">
+                {mode === 'signup' ? <>Already have an account? <button type="button" onClick={() => { setMode('login'); setErr(''); }}>Sign in</button></> :
+                  mode === 'login' ? <>New to Property Vision? <button type="button" onClick={() => { setMode('signup'); setErr(''); }}>Create an account</button></> :
+                  <>Remembered your password? <button type="button" onClick={() => { setMode('login'); setErr(''); }}>Back to sign in</button></>}
+              </div>
+              {mode === 'login' && <button type="button" className="mt-4 w-full text-center text-[10px] font-semibold text-[var(--pv-muted)] underline underline-offset-4" onClick={() => { setMode('reset'); setErr(''); }}>Use recovery code to reset password</button>}
+              <div className="pv-auth-note">Account recovery currently uses a one-time recovery code. Email verification and team-member accounts are not yet enabled. For agency or portal deployments, contact <a className="font-bold underline underline-offset-2" href="mailto:ai-solutions@nahalabs.co.za">NahaLabs</a>.</div>
+            </>
+          )}
+        </section>
+      </main>
+    </div>
   );
 }
-
 function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const [l, setL] = useState<L | null>(null);
   const [photos, setPhotos] = useState<P[]>([]);
@@ -118,7 +179,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const link = `${SITE}/?l=${l.slug}`;
   const tabs: [typeof tab, string][] = [['details', 'Details'], ['photos', `Photos (${photos.length})`], ['tour', 'Tour'], ['share', 'Share'], ['leads', 'Leads']];
   return (
-    <div className="p-3 max-w-xl mx-auto space-y-3">
+    <div className="pv-editor space-y-4" data-testid="listing-editor">
       <button type="button" onClick={onBack} className="min-h-[44px] inline-flex items-center gap-1.5 text-sm"><ArrowLeft className="w-4 h-4" />All listings</button>
       <h1 className="text-lg font-semibold">{l.title} {l.published ? <span className="text-[10.5px] font-semibold rounded-full px-2 py-0.5 bg-[#E4F3E8] text-[#1E7B3A] align-middle">LIVE</span> : <span className="text-[10.5px] font-semibold rounded-full px-2 py-0.5 bg-[#EEE] text-[#6E6E73] align-middle">DRAFT</span>}</h1>
       <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">{tabs.map(([k, n]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`shrink-0 min-h-[44px] px-3.5 rounded-full text-[13.5px] font-medium transition ${tab === k ? 'bg-[#355241] text-white shadow-[0_4px_12px_rgba(53,82,65,0.3)]' : 'bg-white text-[#1D1D1F] shadow-[0_1px_6px_rgba(0,0,0,0.08)]'}`}>{n}</button>)}</div>
